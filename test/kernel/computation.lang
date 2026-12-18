@@ -1,0 +1,35 @@
+-- Two distinct labelled fibres with the same cardinality.
+def Sets : U 1 := U 0
+def A : U 0 := fiber 17 2
+def B : U 0 := fiber 18 2
+def Z : U 0 := fiber 19 0
+def a : El A := point A 0
+def b : El B := point B 1
+def swap : Equiv A B := iso A B 1 0
+def p : Path (U 0) A B := ua swap
+def glued : Path (U 0) A B := line (fun i => Glue B (patch (is0 i) A swap empty))
+def uaBuild : Path (Path (U 0) A B) glued p := refl
+def uaBeta : Path (Equiv A B) (pathEquiv p) swap := refl
+def uaEta : Path (Path (U 0) A B) (ua (pathEquiv glued)) glued := refl
+def image : El B := coe p 0 1 a
+def imageLaw : Path (El B) image b := refl
+def lift : PathP (fun i => El (at p i)) a b := line (fun i => coe p 0 i a)
+def leftEnd : Path (El A) (at lift 0) a := refl
+def rightEnd : Path (El B) (at lift 1) b := refl
+def glueLift : PathP (fun i => El (at glued i)) a b := line (fun i => glue (Glue B (patch (is0 i) A swap empty)) b)
+def glueBeta : Path (El B) (unglue (Glue B (patch all A swap empty)) (at glueLift 0)) b := refl
+def reverseP : Path (U 0) B A := line (fun i => fill (fun j => U 0) A (side (is0 i) (fun j => at p j) (side (is1 i) (fun j => A) empty)) 1)
+def inverseLaw : Path (El A) (coe reverseP 0 1 image) a := refl
+def filled : PathP (fun i => El (at p i)) a b := line (fun i => fill (fun j => El (at p j)) a (side all (fun j => coe p 0 j a) empty) i)
+def fillLaw : Path (PathP (fun i => El (at p i)) a b) filled lift := refl
+def restriction : Path (U 0) A B := line (fun i => at p (meet (join i 0) (join 1 i)))
+def substLaw : Path (Path (U 0) A B) restriction p := refl
+def square : PathP (fun i => Path (U 0) A (at p i)) (line (fun j => A)) p := line (fun i => line (fun j => at p (meet i j)))
+def sqEdge : Path (Path (U 0) A B) (at square 1) p := refl
+def emptyEquiv : Equiv Z Z := iso Z Z
+def q : El (Trunc A) := squash a
+def sameLocal : Path (El (Trunc A)) q (squash (point A 1)) := refl
+def local : El (Trunc B) := recTrunc (Trunc B) (fun x => squash (coe p 0 1 x)) q
+def constant : El B := erase B (fun x => b) q
+def eraseLaw : Path (El B) constant b := refl
+def localLaw : Path (El (Trunc B)) local (squash b) := refl

@@ -1,0 +1,3 @@
+def A : U 0 := fiber 8 2
+def loop : Path (U 0) A A := ua (iso A A 1 0)
+def bad : Path (U 0) A A := line (fun i => Glue A (patch all (at loop i) (iso A A 0 1) empty))

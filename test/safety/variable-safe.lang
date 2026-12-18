@@ -1,0 +1,8 @@
+def price : Flag -> Nat := fun f => flagIf f 7 3
+def squared : Flag -> Nat := fun f => fold (fun (a : Nat) => natAdd a (price f)) 0 (price f)
+def exact : Flag -> Nat := fun f => natMul (flagIf f 4294967295 0) 4294967297
+def small : Nat -> Flag := fun n => natLe n 3
+def subtract : Nat -> Nat -> Nat := fun a b => natSub a b
+def yes : Nat -> Flag := fun n => natEq (natAdd n 0) n
+def choose : Flag -> Nat -> Nat -> Nat := fun f a b => flagIf f a b
+def loopZero : Nat := fold (fun (n : Nat) => natAdd n 1) 18446744073709551615 0

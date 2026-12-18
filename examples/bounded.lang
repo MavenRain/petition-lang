@@ -1,0 +1,7 @@
+-- Closed uses of the unrestricted helpers in entries.lang.
+def addPrice : Nat := (fun (a b : Nat) => natAdd a b) 2 3
+def scale : Nat := (fun (a k : Nat) => natMul a k) 4294967295 4294967297
+def square : Nat := (fun (n : Nat) => fold (fun (acc : Nat) => natAdd acc n) 0 n) 7
+def discount : (a d : Nat) -> Nat := fun (a d : Nat) => natSub a d
+def cheap : (a : Nat) -> Flag := fun (a : Nat) => natLe a 100
+def pick : (f : Flag) -> (a b : Nat) -> Nat := fun (f : Flag) (a b : Nat) => flagIf f a b

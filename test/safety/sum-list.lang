@@ -1,0 +1,2 @@
+def sumList : (xs : List Nat) -> Nat :=
+  fun (xs : List Nat) => fold (fun (x : Nat) (acc : Nat) => natAdd x acc) 0 xs

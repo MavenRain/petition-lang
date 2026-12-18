@@ -1,0 +1,1 @@
+def bad : Lot (natAdd 18446744073709551615 1) := makeLot (natAdd 18446744073709551615 1) 7

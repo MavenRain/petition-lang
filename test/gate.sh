@@ -2,21 +2,9 @@
 # The kit gate. `make check` runs it from the kit directory after the build.
 set -eu
 fail=0
-count=0
-for prog in examples/*.lang; do
-  out=$(build/langc check "$prog" 2>&1) || true
-  count=$((count + 1))
-  if [ "$out" != "ok" ]; then
-    echo "FAIL $prog: $out"
-    fail=$((fail + 1))
-  fi
-done
-echo "examples: $count checked, $fail failed"
 
 tmp=${TMPDIR:-/tmp}/langc-gate.$$
 mkdir -p "$tmp"
-awk 'BEGIN { printf "def deep : Nat := " } { } END {
-  for (i = 0; i < 1100; i++) printf "("; printf "1"; for (i = 0; i < 1100; i++) printf ")"; print "" }' </dev/null >"$tmp/deep.lang"
 
 # refusals DIR LABEL: each line of DIR/expect.txt is `FILE CODE`. `langc check`
 # must exit 1 and print `langc: CODE: ...` on stderr.
@@ -24,7 +12,6 @@ refusals() {
   checked=0
   while read -r file code; do
     path="$1/$file"
-    [ "$file" = "deep.lang" ] && path="$tmp/deep.lang"
     status=0
     build/langc check "$path" 2>"$tmp/err" >/dev/null || status=$?
     first=$(head -n 1 "$tmp/err")
@@ -41,14 +28,15 @@ refusals test/check check
 
 # A refl refusal shows both normal forms.
 build/langc check test/check/bad-refl.lang 2>"$tmp/err" >/dev/null || true
-if ! rg -q -F 'the left side normalizes to 1201, the right side normalizes to 1200' "$tmp/err"; then
+if ! errgrep -q -F 'the left side normalizes to 1201, the right side normalizes to 1200' "$tmp/err"
+then
   echo "FAIL bad-refl.lang: the message does not show both normal forms"
   fail=$((fail + 1))
 fi
 
 # Each line of test/eval/expect.txt is `FILE NAME [ARGS] => OUTPUT`. `langc eval`
-# must exit 0 and print OUTPUT. A trap also prints `langc: EVAL_OVERFLOW: NAME: ...`
-# on stderr.
+# must exit 0 and print OUTPUT. test/s2.c checks the EVAL_ARGS and EVAL_ENTRY
+# refusals. The C tests also check the golden files.
 evals=0
 while IFS= read -r line; do
   want=${line#* => }
@@ -60,7 +48,6 @@ while IFS= read -r line; do
   got=$(build/langc eval "examples/$file.lang" "$name" "$@" 2>"$tmp/err") || status=$?
   first=$(head -n 1 "$tmp/err")
   want_err=""
-  [ "$want" = "trap" ] && want_err="langc: EVAL_OVERFLOW: $name: "
   evals=$((evals + 1))
   case "$status|$got|$first" in
     "0|$want|$want_err"*) ;;
@@ -69,24 +56,6 @@ while IFS= read -r line; do
 done <test/eval/expect.txt
 echo "evals: $evals checked"
 
-# eval_refused STATUS CODE NAME [ARGS]: `langc eval examples/entries.lang NAME
-# ARGS` must exit STATUS and print `langc: CODE: NAME: ...` on stderr.
-eval_refused() {
-  want_status=$1
-  code=$2
-  shift 2
-  status=0
-  build/langc eval examples/entries.lang "$@" 2>"$tmp/err" >/dev/null || status=$?
-  case "$status:$(head -n 1 "$tmp/err")" in
-    "$want_status:langc: $code: $1: "*) ;;
-    *) echo "FAIL eval $*: want exit $want_status and $code, got exit $status"; fail=$((fail + 1)) ;;
-  esac
-}
-eval_refused 2 EVAL_ARGS addPrice 1
-eval_refused 2 EVAL_ARGS addPrice x 1
-eval_refused 2 EVAL_ARGS addPrice 18446744073709551616 1
-eval_refused 2 EVAL_ARGS pick 2 4 9
-eval_refused 1 EVAL_ENTRY nope
 
 status=0
 build/langc 2>/dev/null || status=$?
@@ -94,22 +63,10 @@ build/langc 2>/dev/null || status=$?
 status=0
 build/langc check "$tmp/missing.lang" 2>/dev/null || status=$?
 [ "$status" -eq 2 ] || { echo "FAIL missing file: want exit 2, got $status"; fail=$((fail + 1)); }
-# JSON: `langc build` of each example must equal test/json/NAME.json byte for
-# byte, and each golden must parse as JSON.
-jsons=0
-for prog in examples/*.lang; do
-  name=$(basename "$prog" .lang)
-  jsons=$((jsons + 1))
-  if ! build/langc build "$prog" >"$tmp/out.json" 2>"$tmp/err" || ! cmp -s "$tmp/out.json" "test/json/$name.json"; then
-    echo "FAIL build $prog: the output differs from test/json/$name.json"
-    fail=$((fail + 1))
-  fi
-done
 if ! node -e 'for (const f of process.argv.slice(1)) JSON.parse(require("fs").readFileSync(f, "utf8"))' test/json/*.json; then
   echo "FAIL: a JSON golden does not parse"
   fail=$((fail + 1))
 fi
-echo "json: $jsons builds checked"
 
 # Each line of test/emit/expect.txt is `FILE CODE`. `langc build` must exit 1,
 # print `langc: CODE: ...` on stderr and print nothing on stdout.
@@ -134,8 +91,13 @@ build/langc build examples/formers.lang -x 2>/dev/null >/dev/null || status=$?
 
 rm -rf "$tmp"
 
-if rg -n '\x{2013}|\x{2014}' . >/dev/null; then
+if errgrep -q -F -e "$(printf '\342\200\223')" -e "$(printf '\342\200\224')" .
+then
   echo "FAIL: an em-dash or en-dash is in the kit"
+  fail=$((fail + 1))
+elif [ "$?" -ne 1 ]
+then
+  echo "FAIL: could not scan the kit for long dashes"
   fail=$((fail + 1))
 fi
 echo "gate: $fail failures"

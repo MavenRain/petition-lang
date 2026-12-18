@@ -1,0 +1,1 @@
+def scale : (a k : Nat) -> Nat := fun (a k : Nat) => natMul a k

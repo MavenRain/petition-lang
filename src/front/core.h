@@ -2,19 +2,17 @@
 
    The checker (front/check.c) writes core terms. Evaluation is normalization
    by evaluation: each value is a normal form. A neutral value (VAL_VAR,
-   VAL_APP, VAL_STUCK) is stuck on a variable. A trap (a Nat overflow) is a
-   value too. It goes up through each strict position (a Nat operation, the
-   scrutinee of an eliminator, the function of an application) and nowhere
-   else. So the evaluator and the residual program agree: a trap that no
-   strict position reads does not stop the program. */
+   VAL_APP, VAL_STUCK) is stuck on a variable. Refuse failed reductions
+   immediately. Symbolic scalar inputs are confined to entry preparation. */
 #ifndef LANG_FRONT_CORE_H
 #define LANG_FRONT_CORE_H
 
 #include "front/ast.h"
 #include "front/base.h"
 
-#define EVAL_DEPTH_LIMIT 2000u
-#define EVAL_FUEL_STEPS 20000000u
+#define EVAL_DEPTH_LIMIT 512u
+#define EVAL_FUEL_STEPS 500000u
+#define ITER_LIMIT 4096u
 
 /* The core names: type formers, constructors and operations. */
 typedef enum {
@@ -78,7 +76,6 @@ typedef enum {
   CORE_VAR,    /* index: de Bruijn index */
   CORE_GLOBAL, /* index: definition number */
   CORE_NAT,    /* nat */
-  CORE_TRAP,   /* an overflow; only quote writes it */
   CORE_UNIV,   /* Type nat */
   CORE_LAM,    /* fun name => b */
   CORE_PI,     /* (name : a) -> b */
@@ -90,6 +87,8 @@ typedef enum {
 typedef struct Core Core;
 struct Core {
   CoreKind kind;
+  Origin origin;
+  int line, col;
   uint32_t index;
   uint64_t nat;
   Op op;
@@ -106,7 +105,6 @@ struct Core {
 
 typedef enum {
   VAL_NAT,
-  VAL_TRAP,
   VAL_UNIV,
   VAL_LAM,
   VAL_PI,
@@ -119,6 +117,8 @@ typedef enum {
 
 typedef struct Value Value;
 typedef struct Env Env;
+typedef struct Wire Wire;
+typedef struct Plan Plan;
 
 /* The head is de Bruijn index 0. */
 struct Env {
@@ -128,6 +128,7 @@ struct Env {
 
 struct Value {
   ValKind kind;
+  const Wire *wire;
   uint64_t nat; /* NAT: the number. UNIV: the level. VAR: the level. */
   Op op;        /* OP, STUCK */
   uint32_t inst;
@@ -171,6 +172,9 @@ typedef struct {
   const Core *body;
   const Value *type;
   const Value *value; /* computed when first used */
+  int line, col;
+  const Plan *plan;
+  const char *normal;
 } DefInfo;
 
 /* The checked program and the evaluation state. No global state: every
@@ -190,7 +194,10 @@ typedef struct {
   uint32_t ctor_cap;
   unsigned depth;
   uint64_t fuel;
-  int overflowed;
+  Plan *planning;
+  const char *document;
+  size_t document_len;
+  int checked;
 } Machine;
 
 /* Each function returns NULL (or 0) after a diagnostic. A NULL input gives a

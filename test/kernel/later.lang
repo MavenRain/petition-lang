@@ -1,0 +1,2 @@
+def bad : U 0 := late
+def late : U 0 := fiber 0 2

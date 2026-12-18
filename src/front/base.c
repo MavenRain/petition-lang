@@ -23,7 +23,7 @@ void arena_init(Arena *arena, size_t limit_bytes) {
 
 static int arena_grow(Arena *arena, size_t need) {
   size_t size = need > ARENA_CHUNK_BYTES ? need : ARENA_CHUNK_BYTES;
-  if (size > arena->limit_bytes - arena->used_bytes) return 0;
+  if (size > SIZE_MAX - sizeof(ArenaChunk) || size > arena->limit_bytes - arena->used_bytes) return 0;
   ArenaChunk *chunk = calloc(1, sizeof(ArenaChunk) + size);
   if (chunk == NULL) return 0;
   chunk->next = arena->head;
@@ -77,6 +77,18 @@ int diag_fail(Diag *diag, const char *code, const char *def, const char *fmt, ..
   return 0;
 }
 
+void diag_at(Diag *diag, int line, int col) {
+  if (diag->set && !diag->line && line > 0) {
+    diag->line = line;
+    diag->col = col;
+  }
+}
+
 void diag_print(const Diag *diag, FILE *out) {
-  fprintf(out, "langc: %s: %s: %s\n", diag->code, diag->def, diag->msg);
+  fprintf(out, "langc: %s: %s: ", diag->code, diag->def);
+  if (diag->line) fprintf(out, "%d:%d: ", diag->line, diag->col);
+  fputs(diag->msg, out);
+  if (diag->domain_line)
+    fprintf(out, " (domain/domain.lang:%d:%d)", diag->domain_line, diag->domain_col);
+  fputc('\n', out);
 }

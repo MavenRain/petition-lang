@@ -1,0 +1,35 @@
+-- The disconnected pair of endpoints has no common edge.
+def A : U 0 := fiber 3 2
+def B : U 0 := fiber 4 2
+def C : U 0 := fiber 5 2
+def a : El A := point A 1
+def b : El B := point B 0
+def e : Equiv A B := iso A B 1 0
+def p : Path (U 0) A B := ua e
+def loop : Path (U 0) A A := ua (iso A A 1 0)
+def idA : Path (U 0) A A := refl
+def endpoints : Path (U 0) A A := line (fun i => Glue A (patch (orF (is0 i) (is1 i)) (at loop i) (iso A A 0 1) empty))
+def noMiddle : Path (Path (U 0) A A) endpoints idA := refl
+def oneCorner : Path (U 0) A B := line (fun i => Glue B (patch (andF (is0 i) (is1 (join i 1))) A e empty))
+def restrict : Path (Path (U 0) A B) oneCorner p := refl
+def cap : Path (U 0) A B := line (fun i => fill (fun j => U 0) (at p i) (side voidF (fun j => C) empty) 0)
+def capLaw : Path (Path (U 0) A B) cap p := refl
+def backward : El A := coe p 1 0 b
+def backLaw : Path (El A) backward a := refl
+def congruence : Path (U 0) (Trunc A) (Trunc B) := line (fun i => Trunc (at p i))
+def moved : PathP (fun i => El (at congruence i)) (squash a) (squash b) := line (fun i => squash (coe p 0 i a))
+def action : Path (El (Trunc B)) (coe congruence 0 1 (squash a)) (at moved 1) := refl
+def root : PathP (fun i => Path (U 0) (at p i) B) p (line (fun j => B)) := line (fun i => line (fun j => at p (join i j)))
+def edge : Path (Path (U 0) A B) (at root 0) p := refl
+def exchange : Path (U 0) A B := line (fun i => at (at root (meet 1 i)) (meet 0 i))
+def subst : Path (Path (U 0) A B) exchange p := refl
+def triple : Path (U 0) A B := line (fun i => at p (join (meet i 1) (meet i 0)))
+def dist : Path (Path (U 0) A B) triple p := refl
+-- The witness follows the swap in p, even when the target forgets it.
+def recAlong : PathP (fun i => El (at congruence i)) (squash a) (squash b) :=
+  line (fun i => recTrunc (at p i) (Trunc (at p i)) (fun x => squash (coe p i i x)) (at moved i))
+def recLaw : Path (PathP (fun i => El (at congruence i)) (squash a) (squash b)) recAlong moved := refl
+def erased : PathP (fun i => El (at p i)) a b :=
+  line (fun i => erase (at p i) (at p i) (fun x => coe p 0 i a) (at moved i))
+def direct : PathP (fun i => El (at p i)) a b := line (fun i => coe p 0 i a)
+def erasedLaw : Path (PathP (fun i => El (at p i)) a b) erased direct := refl

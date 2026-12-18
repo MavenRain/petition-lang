@@ -124,15 +124,12 @@ static int lex_nat(Lexer *lx) {
   int line = lx->line;
   int col = lx->col;
   uint64_t value = 0;
-  int overflow = 0;
   while (is_digit(peek(lx, 0))) {
     uint64_t digit = (uint64_t)(peek(lx, 0) - '0');
-    overflow |= value > (UINT64_MAX - digit) / 10u;
+    if (value > (UINT64_MAX - digit) / 10u)
+      return diag_fail(lx->diag, "LEX_NAT_RANGE", NULL, "%s:%d:%d: a Nat literal is larger than 2^64 - 1", lx->source, line, col);
     value = value * 10u + digit;
     advance(lx, 1);
-  }
-  if (overflow) {
-    return diag_fail(lx->diag, "LEX_NAT_RANGE", NULL, "%s:%d:%d: a Nat literal is larger than 2^64 - 1", lx->source, line, col);
   }
   if (is_ident_start(peek(lx, 0))) {
     return diag_fail(lx->diag, "LEX_CHAR", NULL, "%s:%d:%d: a letter follows a Nat literal", lx->source, lx->line, lx->col);

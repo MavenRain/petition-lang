@@ -4,15 +4,16 @@
    hint) or its type is inferred. Two types are equal when their normal forms
    are equal (front/eval.c). The checker writes core terms (front/core.h). */
 #include "front/check.h"
+#include "front/plan.h"
+#include "kernel/kernel.h"
 
 #include <string.h>
 
-#define CHECK_DEPTH_LIMIT 2000u
+#define CHECK_DEPTH_LIMIT 512u
 #define SPINE_MAX 64u
 #define SHOW_MAX 512u
 #define NAMES_MAX 64u
 #define UNIVERSE_MAX 2u
-#define PRINT_MAX 65536u
 #define NO_FAMILY UINT32_MAX
 #define NO_DEF UINT32_MAX
 
@@ -28,6 +29,7 @@ struct Scope {
 
 typedef struct {
   Machine *m;
+  const Term *site;
   const DeclList *decls;
   size_t decl_index;
   const Scope *scope; /* the innermost binder first */
@@ -168,6 +170,11 @@ static Core *new_core(Checker *c, CoreKind kind) {
     return NULL;
   }
   k->kind = kind;
+  k->origin = c->decls->items[c->decl_index].origin;
+  if (c->site) {
+    k->line = c->site->line;
+    k->col = c->site->col;
+  }
   return k;
 }
 
@@ -1279,17 +1286,20 @@ static const Core *elab_inner(Checker *c, const Term *t, const Value *hint, cons
 
 static const Core *elab(Checker *c, const Term *t, const Value *hint, const Value **type) {
   const Core *k;
+  const Term *prev = c->site;
   if (c->depth >= CHECK_DEPTH_LIMIT)
     return nul(FAIL(c, "CHECK_DEPTH", "the term is nested deeper than %u levels", CHECK_DEPTH_LIMIT));
   c->depth++;
+  c->site = t;
   k = elab_inner(c, t, hint, type);
+  c->site = prev;
   c->depth--;
+  if (!k) diag_at(c->m->diag, t->line, t->col);
   return k;
 }
 
 /* NULL when NAME is free, else the reason it is taken (rule R4). */
-static const char *name_owner(const Checker *c, const char *name) {
-  const Machine *m = c->m;
+const char *name_owner(const Machine *m, const char *name) {
   uint32_t i;
   uint32_t j;
   for (i = 0; i < sizeof RESERVED / sizeof RESERVED[0]; i++) {
@@ -1319,7 +1329,7 @@ static const char *name_owner(const Checker *c, const char *name) {
 }
 
 static int name_free(Checker *c, const char *name) {
-  const char *why = name_owner(c, name);
+  const char *why = name_owner(c->m, name);
   return why == NULL ? 1 : FAIL(c, "REFUSE_NAME", "%s is %s (rule R4)", name, why);
 }
 
@@ -1412,9 +1422,11 @@ static int check_def(Checker *c, const Decl *d) {
   const Value *tv = here(c, t);
   const Core *body = check(c, d->body, tv);
   DefInfo *info = &m->defs[m->def_count];
-  if (body == NULL)
+  if (body == NULL || m->diag->set)
     return 0;
   info->name = d->name;
+  info->line = d->line;
+  info->col = d->col;
   info->origin = d->origin;
   info->body = body;
   info->type = tv;
@@ -1432,6 +1444,13 @@ static int check_decl(Checker *c, const Decl *d) {
     return FAIL(c, "REFUSE_REC", "def rec is refused (rule R3); use fold or unfold");
   if (!name_free(c, d->name))
     return 0;
+  if (d->origin == ORIGIN_PROGRAM) {
+    /* The kit already names its empty list "empty". It has no systems. */
+    if (kernel_reserved(d->name) && strcmp(d->name, "empty"))
+      return FAIL(c, "REFUSE_NAME", "%s is a kernel name", d->name);
+    if (kernel_type_head(d->type))
+      return FAIL(c, "K_FORM", "put kernel judgments in a separate proof file");
+  }
   return d->kind == DECL_FAMILY ? check_family(c, d) : check_def(c, d);
 }
 
@@ -1464,11 +1483,17 @@ int check_program(Arena *arena, const DeclList *decls, Machine *m, Diag *diag) {
     c.depth = 0;
     c.self = NO_FAMILY;
     m->def = decls->items[i].name;
-    if (!check_decl(&c, &decls->items[i]))
+    if (decls->items[i].origin == ORIGIN_PROGRAM &&
+        (i == 0 || decls->items[i - 1].origin == ORIGIN_DOMAIN) &&
+        kernel_type_head(decls->items[i].type))
+      return kernel_program(m, decls, i);
+    if (!check_decl(&c, &decls->items[i]) || diag->set) {
+      diag_at(diag, decls->items[i].line, decls->items[i].col);
       return 0;
+    }
   }
   m->def = NULL;
-  return 1;
+  return plan_program(m);
 }
 
 int entry_of(Machine *m, const Value *type, Entry *out) {
@@ -1485,97 +1510,17 @@ int entry_of(Machine *m, const Value *type, Entry *out) {
   return val_is(t, OP_NAT) || val_is(t, OP_FLAG);
 }
 
-static int parse_u64(const char *s, uint64_t *out) {
-  uint64_t n = 0;
-  size_t i;
-  if (s[0] == '\0')
-    return 0;
-  for (i = 0; s[i] != '\0'; i++) {
-    unsigned d = (unsigned)(unsigned char)s[i] - (unsigned)'0';
-    if (d > 9u || n > (UINT64_MAX - d) / 10u)
-      return 0;
-    n = n * 10u + d;
-  }
-  *out = n;
-  return 1;
-}
-
-/* An entry argument: a Nat in decimal, or a Flag as 0 or 1. */
-static const Value *entry_arg(Machine *m, const char *text, int is_flag) {
-  uint64_t n = 0;
-  if (!parse_u64(text, &n) || (is_flag && n > 1u)) {
-    diag_fail(m->diag, "EVAL_ARGS", m->def, "'%s' is not a %s", text, is_flag ? "Flag (0 or 1)" : "Nat (0 to 2^64-1)");
-    return NULL;
-  }
-  return is_flag ? val_make(m, n == 1u ? OP_FLAG_YES : OP_FLAG_NO, 0, 0, NULL, NULL, NULL) : val_nat(m, n);
-}
-
-static int print_result(Machine *m, const char *name, const Value *v, FILE *out, FILE *err) {
-  switch (v->kind) {
-  case VAL_NAT:
-    fprintf(out, "%llu\n", (unsigned long long)v->nat);
-    return 0;
-  case VAL_TRAP:
-    fputs("trap\n", out);
-    fprintf(err, "langc: EVAL_OVERFLOW: %s: a Nat operation overflowed past 2^64-1\n", name);
-    return 0;
-  case VAL_OP:
-    if (val_is(v, OP_FLAG_YES) || val_is(v, OP_FLAG_NO)) {
-      fprintf(out, "%d\n", val_is(v, OP_FLAG_YES));
-      return 0;
-    }
-    break;
-  case VAL_UNIV:
-  case VAL_LAM:
-  case VAL_PI:
-  case VAL_SIGMA:
-  case VAL_VAR:
-  case VAL_APP:
-  case VAL_STUCK:
-    break;
-  }
-  diag_fail(m->diag, "EVAL_ENTRY", name, "the entry did not compute a number");
-  return 1;
-}
-
 int eval_command(Machine *m, const char *name, char *const *args, int arg_count, FILE *out, FILE *err) {
-  uint32_t d = find_def(m, name);
-  Entry entry;
-  const Value *v;
-  char *buf;
-  uint32_t i;
-  m->def = name;
-  if (d == NO_DEF) {
-    diag_fail(m->diag, "EVAL_ENTRY", name, "no definition has this name");
+  uint32_t d;
+  int rc;
+  (void)err;
+  if (!m->checked) return 1;
+  d = find_def(m, name);
+  if (d == NO_DEF || m->defs[d].origin != ORIGIN_PROGRAM) {
+    diag_fail(m->diag, "EVAL_ENTRY", name, "no public definition has this name");
     return 1;
   }
-  v = def_value(m, d);
-  if (v == NULL)
-    return 1;
-  if (!entry_of(m, m->defs[d].type, &entry) && arg_count != 0) {
-    diag_fail(m->diag, "EVAL_ARGS", name, "the definition is not an entry, so it takes no arguments");
-    return 2;
-  }
-  if (!entry_of(m, m->defs[d].type, &entry)) {
-    buf = arena_alloc(m->arena, PRINT_MAX);
-    if (buf == NULL)
-      return diag_fail(m->diag, "OOM", name, "out of memory") + 1;
-    if (!value_print(m, NULL, 0, v, buf, PRINT_MAX)) {
-      diag_fail(m->diag, "EVAL_PRINT", name, "the normal form exceeds the printer limits");
-      return 1;
-    }
-    fprintf(out, "%s\n", buf);
-    return 0;
-  }
-  if ((uint32_t)arg_count != entry.param_count) {
-    diag_fail(m->diag, "EVAL_ARGS", name, "the entry takes %u arguments, found %d", entry.param_count, arg_count);
-    return 2;
-  }
-  for (i = 0; i < entry.param_count && v != NULL; i++) {
-    const Value *arg = entry_arg(m, args[i], entry.param_flag[i]);
-    v = arg == NULL ? NULL : apply_value(m, v, arg);
-  }
-  if (v == NULL)
-    return strcmp(m->diag->code != NULL ? m->diag->code : "", "EVAL_ARGS") == 0 ? 2 : 1;
-  return print_result(m, name, v, out, err);
+  rc = plan_eval(m, &m->defs[d], args, arg_count, out);
+  if (rc) diag_at(m->diag, m->defs[d].line, m->defs[d].col);
+  return rc;
 }

@@ -1,0 +1,2 @@
+def embedded : Prod (Type 0) Nat := pair Nat 5
+def higher : Prod (Type 1) (Type 0) := pair (Type 0) (Nat -> Nat)

@@ -1,0 +1,1 @@
+def bad : Color -> Nat -> Nat := fun c => fold (fun (n : Nat) => natAdd n 1) (fun (n : Nat) => n) (fun (n : Nat) => n) c

@@ -1,0 +1,7 @@
+-- Each entry accepts the whole stated domain.
+def addPrice : Nat -> Nat := fun n => natAdd n 0
+def scale : Nat -> Flag -> Nat := fun n f => natMul n (flagIf f 1 0)
+def discount : Nat -> Nat -> Nat := fun a d => natSub a d
+def cheap : Nat -> Flag := fun a => natLe a 100
+def square : Flag -> Nat := fun f => fold (fun (acc : Nat) => natAdd acc (flagIf f 7 0)) 0 (flagIf f 7 0)
+def pick : Flag -> Nat -> Nat -> Nat := fun f a b => flagIf f a b

@@ -1,0 +1,1 @@
+def bad : List Nat := fold (fun (acc : List Nat) => cons 1 acc) nil 300

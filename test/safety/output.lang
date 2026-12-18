@@ -1,0 +1,2 @@
+def small : Nat := 7
+def bad : List (Option Nat) := cons (some (natMul 4294967296 4294967296)) nil

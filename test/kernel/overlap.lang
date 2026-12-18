@@ -1,0 +1,8 @@
+def A : U 0 := fiber 7 2
+def B : U 0 := fiber 8 2
+def e : Equiv A B := iso A B 1 0
+def p : Path (U 0) A B := ua e
+def r : Path (U 0) A B := line (fun i => Glue B (patch (is0 i) A e (patch (is0 (join i i)) A e empty)))
+def coherent : Path (Path (U 0) A B) p r := refl
+def t : Path (U 0) A B := line (fun i => fill (fun j => U 0) A (side (is1 i) (fun j => at p j) (side (is1 (meet i i)) (fun j => at p j) empty)) 1)
+def agrees : Path (Path (U 0) A B) p t := refl

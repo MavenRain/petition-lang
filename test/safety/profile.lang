@@ -1,0 +1,2 @@
+def sample : Nat := 1
+def bad : U 0 := fiber 1 2

@@ -14,6 +14,7 @@
 #include "front/parser.h"
 
 #define PARSE_MAX_DEPTH 1000
+#define DECLARATIONS_PER_SOURCE 4096u
 
 typedef struct {
   const Token *toks;
@@ -455,6 +456,11 @@ int parse_source(Arena *arena, const char *source, Origin origin, const TokenLis
   size_t count = list->count;
   size_t cap = list->cap;
   while (!at(&p, TOK_EOF)) {
+    if (count - list->count >= DECLARATIONS_PER_SOURCE) {
+      diag_fail(diag, "DECL_LIMIT", NULL, "a source can have at most %u declarations", DECLARATIONS_PER_SOURCE);
+      diag_at(diag, cur(&p)->line, cur(&p)->col);
+      return 0;
+    }
     items = grow(&p, items, count, &cap, sizeof *items);
     if (items == NULL || !parse_decl(&p, &items[count])) return 0;
     count++;

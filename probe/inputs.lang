@@ -1,0 +1,9 @@
+def around : Bytes -> Bytes := fun (x : Bytes) => bytesConcat b"(" (bytesConcat x b")")
+def nested : Nat -> Bytes := fun (n : Nat) => bytesConcat b"def deep : Nat := " (bytesConcat (fold around b"1" n) b"\n")
+def another : Prod Int Bytes -> Prod Int Bytes := fun (s : Prod Int Bytes) => pair (intAdd (first s) 1) (bytesConcat (second s) (textToBytes "def x{intToText (first s)} : Nat := {intToText (first s)}\n"))
+def definitions : Nat -> Bytes := fun (n : Nat) => second (fold another (pair 0 b"") n)
+def lawInputs : Path (Prod Bytes Bytes) (pair (nested 2) (definitions 2)) (pair b"def deep : Nat := ((1))\n" b"def x0 : Nat := 0\ndef x1 : Nat := 1\n") := refl
+def onInt : Interrupt -> Script ExitCode := fun (_ : Interrupt) => exit ExitCode (exitCodeOf 130)
+def fail : Script ExitCode := scriptPure ExitCode (exitCodeOf 1)
+def save : Bytes -> Bytes -> Script ExitCode -> Script ExitCode := fun (name body : Bytes) (k : Script ExitCode) => option fail (fun (path : FsPath) => scriptBind (Result FsErr Unit) ExitCode (fsWrite path body) (fun (r : Result FsErr Unit) => resultCase FsErr Unit (Script ExitCode) (fun (_ : FsErr) => fail) (fun (_ : Unit) => k) r)) (fsPath name)
+def inputs : Entry := entryOf 67108864 0 (save b"deep.lang" (nested 1100) (save b"n100.lang" (definitions 100) (save b"n1000.lang" (definitions 1000) (scriptPure ExitCode (exitCodeOf 0))))) onInt

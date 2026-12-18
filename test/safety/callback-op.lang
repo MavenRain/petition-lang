@@ -1,0 +1,1 @@
+def bad : ((Nat -> Nat -> Nat) -> Nat) -> Nat := fun f => f natAdd

@@ -10,6 +10,8 @@ int front_load(Arena *arena, const char *source, const char *text, size_t len, D
   out->items = NULL;
   out->count = 0;
   out->cap = 0;
+  if (len > SOURCE_MAX_BYTES || domain_source_len > SOURCE_MAX_BYTES)
+    return diag_fail(diag, "IO_SIZE", NULL, "each input must fit in %zu bytes", SOURCE_MAX_BYTES);
   return load_one(arena, "domain/domain.lang", ORIGIN_DOMAIN, (const char *)domain_source, domain_source_len, out, diag)
       && load_one(arena, source, ORIGIN_PROGRAM, text, len, out, diag);
 }

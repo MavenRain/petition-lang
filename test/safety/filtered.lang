@@ -1,0 +1,1 @@
+def bad : Flag -> Nat := fun f => fold (fun (n acc : Nat) => natAdd n acc) 0 (filter (fun (n : Nat) => f) (cons 2 nil))

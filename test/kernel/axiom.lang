@@ -1,0 +1,2 @@
+def A : U 0 := fiber 22 2
+axiom bad : El A

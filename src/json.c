@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "json.h"
+#include "front/plan.h"
 
 #define JSON_TYPE_MAX 4096u
 
@@ -16,9 +17,13 @@ typedef struct {
   size_t len;
   size_t cap;
   unsigned depth;
+  char *type_text;
 } Out;
 
 static int put(Out *o, const char *text, size_t n) {
+  if (n >= DOCUMENT_BYTES - o->len)
+    return diag_fail(o->m->diag, "JSON_SIZE", o->def,
+                     "the document and terminator exceed %u bytes", DOCUMENT_BYTES);
   if (o->len + n + 1 > o->cap) {
     size_t cap = o->cap == 0 ? 4096 : o->cap;
     char *data;
@@ -68,14 +73,12 @@ static int internal(Out *o, const char *what) {
   return diag_fail(o->m->diag, "INTERNAL", o->def, "the JSON printer found %s", what);
 }
 
-/* 1 when V is a number or a canonical value. A trap is a compile error. */
+/* Only numbers and canonical values have encodings here. */
 static int ready(Out *o, const Value *v) {
   switch (v->kind) {
   case VAL_NAT:
   case VAL_OP:
     return 1;
-  case VAL_TRAP:
-    return diag_fail(o->m->diag, "EVAL_OVERFLOW", o->def, "the instance value traps (a Nat overflow)");
   case VAL_UNIV:
   case VAL_PI:
   case VAL_SIGMA:
@@ -260,7 +263,6 @@ static int typed_json(Out *o, const Value *type, const Value *v) {
   case VAL_UNIV:
     return refuse(o, "a type");
   case VAL_NAT:
-  case VAL_TRAP:
   case VAL_LAM:
   case VAL_VAR:
   case VAL_APP:
@@ -272,6 +274,11 @@ static int typed_json(Out *o, const Value *type, const Value *v) {
 
 static int value_json(Out *o, const Value *type, const Value *v) {
   int ok;
+  if (type->kind == VAL_UNIV) {
+    if (!value_print(o->m, NULL, 0, v, o->type_text, JSON_TYPE_MAX))
+      return diag_fail(o->m->diag, "JSON_TYPE", o->def, "a type field exceeds the printer limits");
+    return put_text(o, "{\"type\":") && put_string(o, o->type_text) && put_text(o, "}");
+  }
   if (!ready(o, v))
     return 0;
   if (o->depth >= JSON_DEPTH_LIMIT)
@@ -294,7 +301,6 @@ static int is_instance(const DefInfo *d) {
     return !val_is(d->type, OP_EQ);
   case VAL_SIGMA:
   case VAL_NAT:
-  case VAL_TRAP:
   case VAL_LAM:
   case VAL_VAR:
   case VAL_APP:
@@ -310,8 +316,6 @@ static int instance_json(Out *o, uint32_t index, char *type_text, int first) {
   const Value *v;
   o->def = d->name;
   m->def = d->name;
-  m->fuel = EVAL_FUEL_STEPS;
-  m->depth = 0;
   v = def_value(m, index);
   if (v == NULL)
     return 0;
@@ -322,7 +326,7 @@ static int instance_json(Out *o, uint32_t index, char *type_text, int first) {
     && value_json(o, d->type, v) && put_text(o, "}");
 }
 
-int json_document(Machine *m, const char **text, size_t *len) {
+int prepare_kit_output(Machine *m, const char **text, size_t *len) {
   Out o;
   char *type_text = arena_alloc(m->arena, JSON_TYPE_MAX);
   uint32_t i;
@@ -330,12 +334,14 @@ int json_document(Machine *m, const char **text, size_t *len) {
   int ok;
   memset(&o, 0, sizeof o);
   o.m = m;
+  o.type_text = type_text;
   if (type_text == NULL)
     return diag_fail(m->diag, "OOM", NULL, "the arena limit is reached");
   ok = put_text(&o, "{") && put_string(&o, LANG_NAME) && put_text(&o, ":1,\"instances\":[");
   for (i = 0; ok && i < m->def_count; i++) {
     if (is_instance(&m->defs[i])) {
       ok = instance_json(&o, i, type_text, first);
+      if (!ok) diag_at(m->diag, m->defs[i].line, m->defs[i].col);
       first = 0;
     }
   }
@@ -343,5 +349,12 @@ int json_document(Machine *m, const char **text, size_t *len) {
     return 0;
   *text = o.data;
   *len = o.len;
+  return 1;
+}
+
+int json_document(Machine *m, const char **text, size_t *len) {
+  if (!m->checked) return 0;
+  *text = m->document;
+  *len = m->document_len;
   return 1;
 }

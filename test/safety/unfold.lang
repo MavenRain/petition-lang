@@ -1,0 +1,1 @@
+def bad : List Nat := unfold (fun (n : Nat) => some (pair n n)) 18446744073709551615 1

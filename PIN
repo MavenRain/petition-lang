@@ -1,7 +1,12 @@
 tcc -v: tcc version 0.9.28rc 2026-09-04 mob@0fb54300 (AArch64 Darwin)
 cc --version: Apple clang version 21.0.0 (clang-2100.0.123.102)
 node --version: v23.10.0
+errgrep --version: errgrep 0.1.0 (errand-lang)
 make --version: GNU Make 3.81
 sqlite3 --version: 3.51.0 2025-06-12 13:14:41 f0ca7bba1c5e232e5d279fad6338121ab55af0c8c68c84cdfb18ba5114dcaapl (64-bit)
 Use the tools on PATH. See docs/VALIDATION.md for the checks.
 S0 gate date: 2026-12-17
+S1 gate date: 2026-12-18 UTC
+S2 gate date: 2026-12-18 UTC
+S2 hosts: tcc 0.9.28rc and Apple clang 21.0.0, AArch64 Darwin
+S2 sanitizer build: clang -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all

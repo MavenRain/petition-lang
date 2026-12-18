@@ -1,0 +1,4 @@
+def A : U 0 := fiber 17 2
+def B : U 0 := fiber 18 2
+def q : El (Trunc A) := squash (point A 0)
+def bad : El (Trunc B) := recTrunc B (Trunc B) (fun x => squash x) q

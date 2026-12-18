@@ -1,0 +1,1 @@
+def size : (n : Nat) -> Nat := fun (n : Nat) => natAdd n 1

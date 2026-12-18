@@ -1,0 +1,2 @@
+def plus : Nat -> Nat := natAdd 1
+def holder : Option (Eq (Nat -> Nat) plus plus) := some refl

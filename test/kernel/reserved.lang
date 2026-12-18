@@ -1,0 +1,1 @@
+def bad : TwistLaw (fun origin => origin) (fun x => origin) := refl

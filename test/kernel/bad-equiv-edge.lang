@@ -1,0 +1,3 @@
+def A : U 0 := fiber 8 2
+def loop : Path (U 0) A A := ua (iso A A 1 0)
+def bad : PathP (fun i => Equiv (at loop i) A) (iso A A 0 1) (iso A A 0 1) := line (fun i => iso (at loop i) A 0 1)

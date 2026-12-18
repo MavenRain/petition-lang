@@ -1,0 +1,1 @@
+def bad : Nat := itemCount (makeItem red (natMul 18446744073709551615 2) 7)

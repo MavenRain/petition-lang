@@ -1,0 +1,1 @@
+def bad : List Nat -> List Nat := fun xs => filter (fun (n : Nat) => natEq (natAdd n 1) 2) xs

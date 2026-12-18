@@ -1,0 +1,6 @@
+def A : U 0 := fiber 17 2
+def B : U 0 := fiber 18 2
+def e : Equiv A B := iso A B 1 0
+def p : Path (U 0) A B := ua e
+def a : El A := point A 0
+def bad : PathP (fun i => El (at p i)) a a := line (fun i => coe p 0 i a)

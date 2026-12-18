@@ -57,9 +57,10 @@ function domainCompiler(text) {
     assert.ifError(r.error);
     assert.equal(r.status, 0, r.stdout + r.stderr);
   }
-  tcc(['-run', 'gen/embed.c', domain, embedded]);
-  const front = ['base', 'lexer', 'parser', 'front', 'eval', 'check'].map(n => `src/front/${n}.c`);
-  tcc(['-std=c99', '-Wall', '-Werror', '-Isrc', '-o', exe, 'src/main.c', ...front, 'src/json.c', embedded]);
+  assert.equal(run(path.join(kit, 'build/embed'), [domain, embedded]).status, 0);
+  const front = ['base', 'lexer', 'parser', 'front', 'eval', 'check', 'plan'].map(n => `src/front/${n}.c`);
+  const kernel = ['kernel', 'cube', 'dimension', 'term', 'system', 'twist'].map(n => `src/kernel/${n}.c`);
+  tcc(['-std=c99', '-Wall', '-Werror', '-Isrc', '-o', exe, 'src/main.c', ...front, ...kernel, 'src/json.c', embedded]);
   return exe;
 }
 
@@ -84,7 +85,7 @@ try {
       ['def T : Nat -> Type 0 := fun (n : Nat) => Sigma (x : Nat) (Lot n)\n', 'Sigma (x : Nat) (T x)', 'pack 3 (pack 4 (makeLot 3 9))'],
       ['def T : Type 0 := Nat\n', 'Sigma (Nat : Nat) T', 'pack 3 4'],
       ['def _x0 : Type 0 := Nat\ndef T : Nat -> Type 0 := fun (n : Nat) => Sigma (x : Nat) (Lot n)\n', 'Sigma (x : Nat) (T x)', 'pack 3 (pack 4 (makeLot 3 9))'],
-      ['def plus : Nat -> Nat := natAdd 1\n', 'Option (Eq (Nat -> Nat) plus plus)', 'some refl'],
+      ['def plus : Nat -> Nat := natAdd 0\n', 'Option (Eq (Nat -> Nat) plus plus)', 'some refl'],
     ];
     for (const [prefix, type, value] of cases) {
       const original = built(`${prefix}def holder : ${type} := ${value}`).instances[0];

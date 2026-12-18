@@ -1,0 +1,1 @@
+def next : Nat -> Nat := fun n => natAdd n 1

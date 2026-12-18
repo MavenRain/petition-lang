@@ -1,0 +1,2 @@
+def A : U 0 := fiber 1 2
+def bad : Equiv A A := iso A A 0 0

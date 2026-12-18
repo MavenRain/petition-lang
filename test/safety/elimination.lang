@@ -1,0 +1,1 @@
+def bad : Option Nat -> Nat := fun x => option 1 (fun (n : Nat) => natAdd n 1) x

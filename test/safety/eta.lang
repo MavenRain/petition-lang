@@ -1,0 +1,1 @@
+def eta : Eq ((n : Nat) -> Nat) (fun (n : Nat) => natAdd n 1) (fun (m : Nat) => natAdd m 1) := refl

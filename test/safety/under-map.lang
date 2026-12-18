@@ -1,0 +1,1 @@
+def bad : Option Nat := map (fun (n : Nat) => natMul n n) (some 4294967296)

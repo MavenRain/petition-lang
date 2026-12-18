@@ -1,0 +1,1 @@
+def bad : Nat := (fun (n : Nat) => natMul n 4294967296) 4294967296

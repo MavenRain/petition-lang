@@ -1,0 +1,2 @@
+def Path : Type 0 := Nat
+def bad : Path := 3

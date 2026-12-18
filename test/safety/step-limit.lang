@@ -1,0 +1,1 @@
+def bad : Flag -> Nat := fun f => fold (fun (x : Nat) => natSub (natSub (natSub (natSub x 0) 0) 0) 0) (flagIf f 1 2) 4096

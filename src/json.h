@@ -12,10 +12,10 @@
 
 #include "front/core.h"
 
-#define JSON_DEPTH_LIMIT 2000u
+#define JSON_DEPTH_LIMIT 256u
+#define DOCUMENT_BYTES 262144u
 
-/* Builds the document for the checked program M in the arena of M. Returns
-   1 and sets TEXT and LEN, or 0 after a diagnostic (then no document). */
+/* Return the checked document. A refused program has no document. */
 int json_document(Machine *m, const char **text, size_t *len);
 
 #endif

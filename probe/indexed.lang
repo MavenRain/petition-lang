@@ -1,0 +1,4 @@
+def packedLot : Sigma (size : Nat) (Lot size) := pack 3 (makeLot 3 250)
+def selectedLot : Lot (witness packedLot) := payload packedLot
+def repack : (p : Sigma (size : Nat) (Lot size)) -> Eq (Sigma (size : Nat) (Lot size)) (pack (witness p) (payload p)) p := fun (p : Sigma (size : Nat) (Lot size)) => refl
+def sameLot : Eq (Lot 3) selectedLot (makeLot 3 250) := refl

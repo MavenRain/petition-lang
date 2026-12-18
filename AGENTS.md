@@ -1,31 +1,39 @@
-# Working on petition-lang at S0
+# Working on petition-lang
 
-Only the inventory kit runs. Keep the [request](design/DESIGN.md)
-verbatim. Use plain English and ASCII hyphens elsewhere.
+The compiler checks [finite kernel files](docs/KERNEL.md) and the
+[inventory kit](docs/SAFETY.md) separately. Read the
+[specification](SPEC.md) and [status](docs/STATUS.md) before changes.
+Keep the [request](design/DESIGN.md) verbatim. Use plain English
+and ASCII hyphens elsewhere.
 
-## Commands at S0
+## Checks
 
 Run from the repository root. Use this checkout's compiler.
 See [PIN](PIN) and the [kit guide](docs/host/README.md).
 
 ```sh
 make check
+build/langc check test/kernel/computation.lang
+build/langc eval test/kernel/computation.lang image
 build/langc check examples/inventory.lang
 build/langc eval examples/inventory.lang stockTotal
 build/langc build examples/inventory.lang
 ```
 
 Check the results against [validation](docs/VALIDATION.md).
-Keep SPEC.md and probe/CAPABILITY.md as templates until S1.
-Use precise indexed types for paths. Keep the reference archives
-outside the tree. Do not run or copy their code.
+Use `make -B check TCC=clang CC=clang` for the second host.
+Keep `examples/entries.lang` as a refusal. The positive calls are
+in `examples/bounded.lang`. Never infer safety from exit 0 alone.
+See [host probes](probe/CAPABILITY.md) for the separate S1 checks.
+Use exact indexed types for paths. Keep the reference archives
+outside the tree. Do not build, import or run their contents.
 
-## Planned work
+## Slices
 
-| Slice | Planned result |
+| Slice | Scope |
 |---|---|
-| S1 | Rulings, SPEC, TinyCC and SQLite probes, read-only GGUF header probe |
-| S2 | Kernel and compile-time refusal of unsafe programs |
+| S1 complete | Rulings, SPEC, TinyCC and SQLite probes, read-only GGUF header probe |
+| S2 | Finite proof kernel and preflight of the JSON kit. See the limits in STATUS. |
 | S3 | Codebase database and checked transactions |
 | S4 | Cell monads, duals, finite observational quotients, twisted intervals and twisted finite monoids |
 | S5 | GitHub link types and laws |

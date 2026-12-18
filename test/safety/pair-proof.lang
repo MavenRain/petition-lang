@@ -1,0 +1,1 @@
+def bad : Eq (Prod (Nat -> Nat) Nat) (pair (fun n => natAdd n 1) 0) (pair (fun n => natAdd n 1) 0) := refl

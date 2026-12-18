@@ -1,0 +1,1 @@
+def bad : (Prod Nat (Nat -> Nat) -> Nat) -> Nat := fun f => f (pair 3 (fun (n : Nat) => natAdd n 1))

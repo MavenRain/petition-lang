@@ -1,0 +1,1 @@
+def bad : Lot 3 := makeLot 2 4

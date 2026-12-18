@@ -1,6 +1,7 @@
 /* The evaluator, the conversion test, quote and the printer (see
    front/core.h). SHARED by the tcc kits. */
 #include "front/core.h"
+#include "front/plan.h"
 
 #include <string.h>
 
@@ -43,7 +44,6 @@ static const unsigned char OP_ARITY[] = {
 
 typedef enum {
   SCRUT_VALUE,
-  SCRUT_TRAP,
   SCRUT_NEUTRAL
 } Scrut;
 
@@ -53,7 +53,7 @@ typedef struct {
   uint32_t cap;
 } ValBuf;
 
-/* A list value: its cons cells, then the end (nil, a trap or a neutral). */
+/* A list value ends in nil or a neutral. */
 typedef struct {
   const Value *const *cells;
   uint32_t count;
@@ -104,15 +104,6 @@ const Value *val_nat(Machine *m, uint64_t n) {
   return v;
 }
 
-static const Value *val_trap(Machine *m) {
-  return new_value(m, VAL_TRAP);
-}
-
-static const Value *overflow(Machine *m) {
-  m->overflowed = 1;
-  return val_trap(m);
-}
-
 const Value *val_var(Machine *m, uint32_t level) {
   Value *v = new_value(m, VAL_VAR);
   if (v != NULL)
@@ -131,6 +122,8 @@ const Value *val_op(Machine *m, ValKind kind, Op op, uint32_t inst, uint32_t fie
   const Value **copy;
   Value *v;
   uint32_t i;
+  if (m->planning && kind == VAL_STUCK && !plan_stuck(m, op, inst))
+    return NULL;
   for (i = 0; i < argc; i++)
     if (args[i] == NULL)
       return NULL;
@@ -235,8 +228,6 @@ const Value *def_value(Machine *m, uint32_t index) {
 
 static Scrut scrut_of(const Value *v) {
   switch (v->kind) {
-  case VAL_TRAP:
-    return SCRUT_TRAP;
   case VAL_VAR:
   case VAL_APP:
   case VAL_STUCK:
@@ -252,13 +243,9 @@ static Scrut scrut_of(const Value *v) {
   return SCRUT_VALUE;
 }
 
-/* 1 when the scrutinee S stops the operation: a trap gives the trap, a
-   neutral S gives the stuck operation. */
+/* A neutral scrutinee gives a stuck operation. */
 static int blocked(Machine *m, const Value *s, Op op, uint32_t inst, uint32_t field, const Value *const *a, uint32_t n, const Value **out) {
   switch (scrut_of(s)) {
-  case SCRUT_TRAP:
-    *out = s;
-    return 1;
   case SCRUT_NEUTRAL:
     *out = val_op(m, VAL_STUCK, op, inst, field, a, n);
     return 1;
@@ -320,18 +307,23 @@ static const Value *build_list(Machine *m, const Value *const *items, uint32_t c
   return acc;
 }
 
-/* The end of a list result: nil stays nil, a trap stays a trap, a neutral
-   end gives OP FIRST END. */
+/* A neutral end gives OP FIRST END. */
 static const Value *list_tail(Machine *m, const Value *tail, Op op, uint32_t inst, const Value *first) {
   switch (scrut_of(tail)) {
-  case SCRUT_TRAP:
-    return tail;
   case SCRUT_NEUTRAL:
     return make(m, VAL_STUCK, op, inst, 2, first, tail, NULL);
   case SCRUT_VALUE:
     break;
   }
   return val_is(tail, OP_NIL) ? tail : internal(m, "a list that does not end in nil");
+}
+
+/* The printer can show an open application. During preflight do not
+   hide a new closure or compound argument in such an application. */
+static int open_argument(Machine *m, const Value *v) {
+  if (!m->planning || v->kind == VAL_NAT || v->kind == VAL_VAR ||
+      v->kind == VAL_APP || (v->kind == VAL_OP && !v->argc)) return 1;
+  return diag_fail(m->diag, "SAFETY_BOUND", m->def, "an unknown consumer can apply a stored function");
 }
 
 const Value *apply_value(Machine *m, const Value *fn, const Value *arg) {
@@ -341,11 +333,14 @@ const Value *apply_value(Machine *m, const Value *fn, const Value *arg) {
   switch (fn->kind) {
   case VAL_LAM:
     return closure_apply(m, fn, arg);
-  case VAL_TRAP:
-    return fn;
   case VAL_VAR:
   case VAL_APP:
   case VAL_STUCK:
+    if (m->planning && fn->kind == VAL_STUCK) {
+      diag_fail(m->diag, "SAFETY_BOUND", m->def, "cannot bound a function from an unresolved case");
+      return NULL;
+    }
+    if (!open_argument(m, arg)) return NULL;
     v = new_value(m, VAL_APP);
     if (v == NULL)
       return NULL;
@@ -396,6 +391,10 @@ static const Value *reduce_either(Machine *m, const Value *const *a, uint32_t n)
 
 static const Value *reduce_option(Machine *m, const Value *const *a, uint32_t n) {
   const Value *out;
+  if (m->planning && scrut_of(a[2]) == SCRUT_NEUTRAL) {
+    const Value *some = apply_value(m, a[1], val_var(m, UINT32_MAX));
+    if (!some || !open_argument(m, a[0]) || !open_argument(m, some)) return NULL;
+  }
   if (blocked(m, a[2], OP_OPTION_ELIM, 0, 0, a, n, &out))
     return out;
   if (val_is(a[2], OP_NONE))
@@ -471,8 +470,6 @@ static const Value *bind_list(Machine *m, const Value *const *a, uint32_t n) {
       return NULL;
     if (scrut_of(t.tail) == SCRUT_NEUTRAL)
       return val_op(m, VAL_STUCK, OP_BIND, CARRIER_LIST, 0, a, n);
-    if (scrut_of(t.tail) == SCRUT_TRAP)
-      return build_list(m, out.items, out.count, t.tail);
   }
   return build_list(m, out.items, out.count, list_tail(m, s.tail, OP_BIND, CARRIER_LIST, a[1]));
 }
@@ -498,10 +495,15 @@ static const Value *reduce_fold_nat(Machine *m, const Value *const *a, uint32_t 
   const Value *acc = a[1];
   const Value *out;
   uint64_t k;
+  if (a[2]->wire) return plan_fold(m, a[0], a[1], a[2]);
   if (blocked(m, a[2], OP_FOLD_NAT, 0, 0, a, n, &out))
     return out;
   if (a[2]->kind != VAL_NAT)
     return internal(m, "a fold of a value that is not a Nat");
+  if (a[2]->nat > ITER_LIMIT) {
+    diag_fail(m->diag, "SAFETY_ITER", m->def, "fold count exceeds %u", ITER_LIMIT);
+    return NULL;
+  }
   for (k = 0; k < a[2]->nat && acc != NULL; k++)
     acc = spend(m, 1) ? apply_value(m, a[0], acc) : NULL;
   return acc;
@@ -515,9 +517,6 @@ static const Value *reduce_fold_list(Machine *m, const Value *const *a) {
   if (!spine_of(m, a[2], &s))
     return NULL;
   switch (scrut_of(s.tail)) {
-  case SCRUT_TRAP:
-    acc = s.tail;
-    break;
   case SCRUT_NEUTRAL:
     acc = make(m, VAL_STUCK, OP_FOLD_LIST, 0, 3, a[0], a[1], s.tail);
     break;
@@ -552,9 +551,11 @@ static const Value *fold_family(Machine *m, uint32_t family, const Value *const 
   if (x == NULL)
     return NULL;
   switch (scrut_of(x)) {
-  case SCRUT_TRAP:
-    return x;
   case SCRUT_NEUTRAL:
+    if (m->planning) {
+      for (i = 0; i < ncases; i++)
+        if (!open_argument(m, cases[i])) return NULL;
+    }
     return stuck_fold(m, family, cases, ncases, x);
   case SCRUT_VALUE:
     break;
@@ -584,9 +585,6 @@ static int unfold_end(Machine *m, const Value *g, uint64_t left, const Value *se
     return 1;
   }
   switch (scrut_of(p)) {
-  case SCRUT_TRAP:
-    *tail = p;
-    return 1;
   case SCRUT_NEUTRAL:
     *tail = make(m, VAL_STUCK, OP_UNFOLD, 0, 3, g, val_nat(m, left), seed);
     return 1;
@@ -611,6 +609,10 @@ static const Value *reduce_unfold(Machine *m, const Value *const *a, uint32_t n)
     return out;
   if (a[1]->kind != VAL_NAT)
     return internal(m, "an unfold limit that is not a Nat");
+  if (a[1]->nat > ITER_LIMIT) {
+    diag_fail(m->diag, "SAFETY_ITER", m->def, "unfold count exceeds %u", ITER_LIMIT);
+    return NULL;
+  }
   buf_init(&items);
   for (i = 0; i < a[1]->nat; i++) {
     r = spend(m, 1) ? apply_value(m, a[0], seed) : NULL;
@@ -651,9 +653,8 @@ static const Value *filter_list(Machine *m, const Value *const *a) {
     if (test == NULL)
       return NULL;
     switch (scrut_of(test)) {
-    case SCRUT_TRAP:
-      return build_list(m, kept.items, kept.count, test);
     case SCRUT_NEUTRAL:
+      if (m->planning && !plan_stuck(m, OP_FILTER, CARRIER_LIST)) return NULL;
       return build_list(m, kept.items, kept.count, make(m, VAL_STUCK, OP_FILTER, CARRIER_LIST, 2, a[0], s.cells[i], NULL));
     case SCRUT_VALUE:
       break;
@@ -689,12 +690,8 @@ static const Value *reduce_proof(Machine *m, Op op, const Value *const *a, uint3
   return result;
 }
 
-/* 1 when both arguments are numbers. Else *OUT is the trap or the stuck
-   operation. */
+/* 1 when both arguments are numbers. Otherwise return a neutral or a refusal. */
 static int nat_args(Machine *m, Op op, const Value *const *a, uint32_t n, uint64_t *x, uint64_t *y, const Value **out) {
-  *out = a[0]->kind == VAL_TRAP ? a[0] : a[1];
-  if (a[0]->kind == VAL_TRAP || a[1]->kind == VAL_TRAP)
-    return 0;
   if (blocked(m, a[0], op, 0, 0, a, n, out) || blocked(m, a[1], op, 0, 0, a, n, out))
     return 0;
   if (a[0]->kind != VAL_NAT || a[1]->kind != VAL_NAT) {
@@ -712,7 +709,11 @@ static const Value *nat_add(Machine *m, const Value *const *a, uint32_t n) {
   uint64_t y = 0;
   if (!nat_args(m, OP_NAT_ADD, a, n, &x, &y, &out))
     return out;
-  return x + y < x ? overflow(m) : val_nat(m, x + y);
+  if (x > UINT64_MAX - y) {
+    diag_fail(m->diag, "EVAL_OVERFLOW", m->def, "natAdd can exceed 2^64-1");
+    return NULL;
+  }
+  return val_nat(m, x + y);
 }
 
 static const Value *nat_sub(Machine *m, const Value *const *a, uint32_t n) {
@@ -730,7 +731,11 @@ static const Value *nat_mul(Machine *m, const Value *const *a, uint32_t n) {
   uint64_t y = 0;
   if (!nat_args(m, OP_NAT_MUL, a, n, &x, &y, &out))
     return out;
-  return y != 0 && x > UINT64_MAX / y ? overflow(m) : val_nat(m, x * y);
+  if (y && x > UINT64_MAX / y) {
+    diag_fail(m->diag, "EVAL_OVERFLOW", m->def, "natMul can exceed 2^64-1");
+    return NULL;
+  }
+  return val_nat(m, x * y);
 }
 
 static const Value *nat_test(Machine *m, Op op, const Value *const *a, uint32_t n) {
@@ -788,6 +793,11 @@ static int arity_ok(const Machine *m, Op op, uint32_t inst, uint32_t n) {
 static const Value *reduce_op(Machine *m, Op op, uint32_t inst, uint32_t field, const Value *const *a, uint32_t n) {
   if (!arity_ok(m, op, inst, n))
     return internal(m, "an operation with the wrong number of arguments");
+  if (m->planning && op >= OP_NAT_ADD && op <= OP_NAT_LE &&
+      (a[0]->wire || a[1]->wire))
+    return plan_op(m, op, a[0], a[1], NULL);
+  if (m->planning && op == OP_FLAG_IF && a[0]->wire)
+    return plan_op(m, op, a[0], a[1], a[2]);
   switch (op) {
   case OP_NAT:
   case OP_FLAG:
@@ -886,8 +896,6 @@ static const Value *eval_inner(Machine *m, const Env *env, const Core *c) {
     return def_value(m, c->index);
   case CORE_NAT:
     return val_nat(m, c->nat);
-  case CORE_TRAP:
-    return val_trap(m);
   case CORE_UNIV:
     return val_univ(m, c->nat);
   case CORE_LAM:
@@ -896,8 +904,11 @@ static const Value *eval_inner(Machine *m, const Env *env, const Core *c) {
     return val_closure(m, VAL_PI, c->name, eval_core(m, env, c->a), env, c->b);
   case CORE_SIGMA:
     return val_closure(m, VAL_SIGMA, c->name, eval_core(m, env, c->a), env, c->b);
-  case CORE_APP:
-    return apply_value(m, eval_core(m, env, c->a), eval_core(m, env, c->b));
+  case CORE_APP: {
+    const Value *fn = eval_core(m, env, c->a);
+    if (!fn) return NULL;
+    return apply_value(m, fn, eval_core(m, env, c->b));
+  }
   case CORE_OP:
     return eval_op(m, env, c);
   }
@@ -910,6 +921,14 @@ const Value *eval_core(Machine *m, const Env *env, const Core *c) {
     return NULL;
   v = eval_inner(m, env, c);
   m->depth--;
+  if (!v && m->diag->set) {
+    if (c->origin == ORIGIN_DOMAIN && !m->diag->domain_line) {
+      m->diag->domain_line = c->line;
+      m->diag->domain_col = c->col;
+    } else if (c->origin == ORIGIN_PROGRAM) {
+      diag_at(m->diag, c->line, c->col);
+    }
+  }
   return v;
 }
 
@@ -954,8 +973,6 @@ static int conv_loop(Machine *m, uint32_t level, const Value *a, const Value *b)
     case VAL_UNIV:
     case VAL_VAR:
       return a->nat == b->nat;
-    case VAL_TRAP:
-      return 1;
     case VAL_LAM:
       return 0;
     case VAL_PI:
@@ -1079,8 +1096,6 @@ static const Core *quote_inner(Machine *m, uint32_t level, const Value *v) {
   switch (v->kind) {
   case VAL_NAT:
     return core_leaf(m, CORE_NAT, v->nat);
-  case VAL_TRAP:
-    return core_leaf(m, CORE_TRAP, 0);
   case VAL_UNIV:
     return core_leaf(m, CORE_UNIV, v->nat);
   case VAL_VAR:
@@ -1232,7 +1247,6 @@ static void print_binder(Printer *p, const Value *v) {
     put(p, ") ");
     break;
   case VAL_NAT:
-  case VAL_TRAP:
   case VAL_UNIV:
   case VAL_OP:
   case VAL_VAR:
@@ -1257,9 +1271,6 @@ static void print_other(Printer *p, const Value *v, int atom) {
   case VAL_NAT:
     snprintf(num, sizeof num, "%llu", (unsigned long long)v->nat);
     put(p, num);
-    return;
-  case VAL_TRAP:
-    put(p, "trap");
     return;
   case VAL_VAR:
     put(p, var_name(p, v->nat));
@@ -1293,7 +1304,6 @@ static void print_other(Printer *p, const Value *v, int atom) {
     print_binder(p, v);
     break;
   case VAL_NAT:
-  case VAL_TRAP:
   case VAL_VAR:
   case VAL_OP:
   case VAL_STUCK:

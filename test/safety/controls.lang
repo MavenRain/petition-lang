@@ -1,0 +1,9 @@
+def edge : Nat := natAdd 18446744073709551615 0
+def zero : Nat := natSub 3 5
+def seven : Nat := fold (fun (a : Nat) => natAdd a 1) 0 7
+def squares : Nat := fold (fun (a : Nat) => natAdd a seven) 0 seven
+def end : Nat := natMul 4294967295 4294967297
+def exact : Eq (Prod Nat (Prod Nat Nat)) (pair edge (pair zero squares)) (pair end (pair 0 49)) := refl
+def okAdd : Nat -> Nat := fun a => natAdd a 0
+def okMul : Nat -> Nat := fun a => natMul a 1
+def capped : Nat -> Nat := fun a => natAdd (natSub a 1) 1

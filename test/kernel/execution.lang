@@ -1,0 +1,5 @@
+-- No equality dimensions are in scope here.
+def ends : TwistLaw (observe (rev origin) (rev target)) (observe target origin) := refl
+def reverseTwice : TwistLaw (fun x => rev (rev x)) (fun x => x) := refl
+def deMorgan : TwistLaw (fun x y => observe (rev (tmeet x y)) (rev (tjoin x y))) (fun x y => observe (tjoin (rev x) (rev y)) (tmeet (rev x) (rev y))) := refl
+def replace : TwistLaw (fun x y => tsub (fun z => rev (tjoin z x)) (tmeet x y)) (fun x y => tmeet (tjoin (rev x) (rev y)) (rev x)) := refl

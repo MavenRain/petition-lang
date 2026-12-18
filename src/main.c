@@ -1,4 +1,4 @@
-/* The langc command line of the tcc-json kit (forked from tcc-wasm).
+/* The shared command line for the finite kernel and the JSON kit.
    Exit 0: ok. Exit 1: the program is refused. Exit 2: usage or IO. */
 #include <stdio.h>
 #include <string.h>
@@ -95,7 +95,7 @@ static int read_source(Arena *arena, const char *path, char **out, size_t *len, 
   return 1;
 }
 
-/* Writes the document only after it is complete, so a failure leaves no file. */
+/* A source refusal occurs before this function can open the destination. */
 static int write_output(const char *path, const char *text, size_t len, Diag *diag) {
   FILE *file = path == NULL ? stdout : fopen(path, "wb");
   if (file == NULL) return diag_fail(diag, "IO", NULL, "cannot open %s", path);
@@ -119,10 +119,10 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
     case CMD_EVAL:
       return eval_command(&machine, opt->entry, opt->args, opt->arg_count, stdout, stderr);
     case CMD_BUILD: {
-      const char *doc = NULL;
-      size_t doc_len = 0;
-      if (!json_document(&machine, &doc, &doc_len)) return 1;
-      return write_output(opt->out_path, doc, doc_len, diag) ? 0 : 2;
+      const char *doc;
+      size_t n;
+      if (!json_document(&machine, &doc, &n)) return 1;
+      return write_output(opt->out_path, doc, n, diag) ? 0 : 2;
     }
   }
   return 1;

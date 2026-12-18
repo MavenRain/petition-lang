@@ -24,12 +24,16 @@ void arena_release(Arena *arena);
 /* The first failure wins. Later failures do not overwrite it. */
 typedef struct {
   int set;
+  int line;
+  int col;
+  int domain_line, domain_col;
   const char *code;
   char def[64];
   char msg[512];
 } Diag;
 
 void diag_init(Diag *diag);
+void diag_at(Diag *diag, int line, int col);
 /* Records the failure and returns 0, so a caller can write
    `return diag_fail(...)`. DEF is NULL when no definition applies. */
 int diag_fail(Diag *diag, const char *code, const char *def, const char *fmt, ...);

@@ -1,0 +1,1 @@
+def bad : Type 0 := (n : Nat) -> Eq Nat (natMul n 2) (natMul n 2)

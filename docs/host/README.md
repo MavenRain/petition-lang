@@ -1,11 +1,9 @@
 # TinyCC JSON host kit
 
-This kit compiles a small typed language to JSON. A C front end (lexer,
-parser, checker and evaluator) and a JSON writer build with TinyCC into
-one executable, `build/langc`. The output is the final state of each
-instance in the program. There is no IR and no lowering step.
+This page covers the inventory kit. See the [kernel guide](../KERNEL.md)
+for proof files. Both profiles use the [same decision boundary](../SAFETY.md).
 
-From this kit directory, or from a generated language directory:
+From the repository root run the following commands.
 
 ```sh
 make check
@@ -14,24 +12,23 @@ build/langc eval examples/inventory.lang stockTotal
 build/langc build examples/inventory.lang -o inventory.json
 ```
 
-The build uses TinyCC (`TCC`, default `tcc`). Validation uses TinyCC
-0.9.28rc on AArch64 Darwin. `make check-clang` also compiles the sources
-with `cc -Wall -Wextra -Wswitch-enum -Werror -fsyntax-only` (`CC`, default
-`cc`). The gate uses POSIX `sh`, `awk`, `cmp` and Node (for `JSON.parse`).
-No network access or package installation is needed.
+TinyCC builds the executable and the domain generator by default.
+For a fresh Clang build use `make -B check TCC=clang CC=clang`.
+`make check-clang` uses warnings as errors. The gate also needs
+POSIX `sh`, `cmp`, `errgrep` and Node for the existing regressions
+and JSON parser. It uses no network access or package installation.
 
 ## Commands
 
 | Command | Result |
 |---|---|
-| `langc check PROG` | Checks the program. Prints `ok`. |
-| `langc eval PROG NAME [ARGS...]` | Applies the definition `NAME` to the literal arguments and prints the normal form. A Nat overflow prints `trap`. |
-| `langc build PROG [-o OUT]` | Checks the program, evaluates each instance and writes one JSON document to stdout, or to `OUT` |
+| `langc check PROG` | Check the whole file and print `ok` on success. |
+| `langc eval PROG NAME [ARGS...]` | Run a checked scalar plan or display a closed normal form. |
+| `langc build PROG [-o OUT]` | Write the checked JSON to stdout or to OUT. |
 
-Exit 0 is success. Exit 1 is a refused program. Exit 2 is a usage or IO
-error. A refusal writes one line to stderr: `langc: CODE: NAME: message`.
-`langc build` makes the full document in memory before it writes. Thus a
-refused build writes nothing to stdout and makes no `OUT` file.
+Exit 0 means success. Exit 1 means refusal. Exit 2 means a usage,
+input or I/O fault. A source refusal writes one diagnostic to stderr.
+It leaves stdout empty. It cannot create or replace OUT.
 
 ## The JSON document
 
@@ -39,79 +36,53 @@ refused build writes nothing to stdout and makes no `OUT` file.
 {"petition-lang":1,"instances":[{"name":"stockTotal","type":"Nat","value":70}]}
 ```
 
-The key is the language name and the value is the format version, 1.
-The generator reserves the name `instances` for this host to keep the two
-document keys distinct.
-`instances` holds one object for each instance, in source order. An
-instance is a definition of the program (not of `domain/`) whose type is
-data. These definitions are checked, but they are not instances:
+The key gives the language name. The format version is 1.
+`instances` lists guest data definitions in source order. Omit
+top-level functions, types, equality proofs and domain definitions.
+The writer walks each value with its checked type. The `type` text
+gives the complete normal form. For example, `Lot 3` records the index.
+Binder names are freshened to preserve scope.
 
-- functions (a Pi type, dependent or not);
-- types and families (a universe type);
-- equality proofs (an `Eq` type);
-- the definitions in `domain/domain.lang`.
-
-`type` is the normal form of the definition type in source syntax, for
-example `Sigma (n : Nat) (Eq Nat n 1200)`. Binder names are freshened when
-needed to preserve scope. The complete text must fit a 4096-byte buffer;
-the build refuses a type that exceeds this size or the printer depth of
-200, rather than emitting an abbreviated type.
-`value` is the evaluated value. Values carry no types, so the writer walks
-the type and the value together (`src/json.c`). The fuel of the evaluator
-starts again for each instance.
-
-| Type | JSON value |
+| Kit type | JSON value |
 |---|---|
-| `Nat` | A number: the full unsigned 64-bit value in decimal |
+| `Nat` | Full unsigned 64-bit number in decimal |
 | `Flag` | `true` or `false` |
 | `Unit` | `{}` |
 | `Prod A B` | `{"first": a, "second": b}` |
 | `Sum A B` | `{"inl": a}` or `{"inr": b}` |
-| `Option A` | `null` or the value. When `A` is an `Option` or an `Eq` type, `some v` is `{"some": v}`. |
+| `Option A` | `null` or the value. If A is an Option or Eq type, use `{"some": v}` for `some v`. |
 | `List A` | An array |
-| `Sigma (x : A) B` | `{"witness": w, "payload": p}`. The payload type is `B` at the witness. |
+| `Sigma (x : A) B` | `{"witness": w, "payload": p}` with B at w |
 | `Eq A x y` | `null` |
-| A family whose constructors have no fields | The constructor name, as a string |
-| A family with one constructor | An object of the fields |
-| Any other family | `{"tag": "name", ...}` with the fields of that constructor |
+| A field of a universe type | `{"type":"Nat"}` or the corresponding printed type |
+| A family with no fields | Constructor name as a string |
+| A family with one constructor and fields | An object of the fields |
+| Other families | `{"tag":"name", ...}` with the fields of the selected constructor |
 
-An indexed family uses the same rules. Its index is in `type` (for
-example `Lot 3`), not in `value`.
+## Diagnostics
 
-`langc build` refuses a program with these codes:
+The checks below apply before all three commands can succeed.
 
 | Code | Cause |
 |---|---|
-| `JSON_VALUE` | An instance holds a function, a type or a stuck term |
-| `JSON_DEPTH` | An instance nests deeper than 2000 levels. A list spine does not count. |
-| `JSON_TYPE` | The complete instance type exceeds the printer's size or depth limit |
-| `EVAL_OVERFLOW` | A Nat operation in an instance overflows |
+| `JSON_VALUE` | An instance holds a function or unsupported value. |
+| `JSON_SIZE` | The document and terminator exceed the output bound. |
+| `JSON_DEPTH` | Value nesting exceeds 256. The list spine uses a loop. |
+| `JSON_TYPE` | The complete type exceeds its display limit. |
+| `EVAL_PRINT` | A normal form exceeds its display limit. |
+| `EVAL_OVERFLOW` | An arithmetic intermediate can exceed the Nat range. |
+| `SAFETY_BOUND` | A required bound is unknown. |
+| `SAFETY_ITER` | A count can exceed the iteration limit. |
+| `SAFETY_STEPS` | A scalar plan exceeds its instruction limit. |
 
-The check and evaluation codes are the same as in `langc check` and
-`langc eval`. `test/parse`, `test/check` and `test/emit` hold a program
-for each refusal.
-
-`langc eval` also refuses an incomplete normal form with `EVAL_PRINT`
-(a 65536-byte buffer and the same printer depth limit).
+See [all resource limits](../SAFETY.md#limits) and
+[the negative cases](../../test/safety/expect.txt).
 
 ## The domain
 
-`domain/domain.lang` is the sample domain. `gen/embed.c` embeds it in the
-executable at build time. `domain/README.md` tells how to replace it.
-
-## Limits
-
-| Limit | Value | Source |
-|---|---|---|
-| Source size | 1 MiB | `src/front/front.h:7` |
-| Arena | 1 GiB | `src/main.c:10` |
-| Parser nesting | 1000 | `src/front/parser.c:16` |
-| Checker depth | 2000 | `src/front/check.c:10` |
-| Evaluator depth | 2000 | `src/front/core.h:16` |
-| Evaluator fuel, for each instance | 20,000,000 steps | `src/front/core.h:17` |
-| JSON nesting | 2000 | `src/json.h:15` |
-| `type` text | 4096 bytes | `src/json.c:7` |
-| Type and normal-form printer depth | 200 | `src/front/eval.c` |
+`domain/domain.lang` is the sample domain. `gen/embed.c` embeds it
+in the executable at build time. See [the domain guide](../../domain/README.md).
+A domain change needs a fresh build and the complete gate.
 
 ## Origin
 

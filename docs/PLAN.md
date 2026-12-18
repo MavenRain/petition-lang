@@ -77,7 +77,7 @@ Keep the substitution rules separate until S1 settles the reading.
 
 ## 5. Safety and trust boundary
 
-The kit can trap on Nat overflow. Require bounds on arithmetic, indices,
+The S1 kit could trap on Nat overflow. Require bounds on arithmetic, indices,
 steps and output length. Check that the final stop fits. Reject any
 possible trap. Check or prove exact results on every permitted input,
 including integer operations and quantization. Refuse on uncertainty.
