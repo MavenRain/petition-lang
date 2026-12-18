@@ -6,6 +6,9 @@
 #include "front/check.h"
 #include "front/front.h"
 #include "json.h"
+#ifdef PETITION_STORE
+#include "store/store.h"
+#endif
 
 #define ARENA_LIMIT_BYTES ((size_t)1 << 30)
 
@@ -37,6 +40,9 @@ static int usage(FILE *err) {
   fputs("usage: langc check PROG\n"
         "       langc eval PROG NAME [ARGS...]\n"
         "       langc build PROG [-o OUT]\n", err);
+#ifdef PETITION_STORE
+  fputs("       langc --db FILE add|update|rename|query|verify|target [ARGS...]\n", err);
+#endif
   return 2;
 }
 
@@ -62,7 +68,8 @@ static int parse_build_options(int argc, char **argv, Options *opt, Diag *diag) 
 static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
   memset(opt, 0, sizeof *opt);
   if (argc < 3 || !find_command(argv[1], &opt->command)) {
-    return diag_fail(diag, "USAGE", NULL, "expected a command and a program path");
+    diag_fail(diag, "USAGE", NULL, "expected a command and a program path");
+    return 0;
   }
   opt->prog_path = argv[2];
   switch (opt->command) {
@@ -130,6 +137,10 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
 
 int main(int argc, char **argv) {
   Diag diag;
+#ifdef PETITION_STORE
+  if (argc > 1 && !strcmp(argv[1], "--db"))
+    return argc >= 4 ? store_main(argv[2], argc-3, argv+3) : usage(stderr);
+#endif
   diag_init(&diag);
   Options opt;
   if (!parse_options(argc, argv, &opt, &diag)) {

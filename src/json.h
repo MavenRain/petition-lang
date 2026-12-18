@@ -15,6 +15,9 @@
 #define JSON_DEPTH_LIMIT 256u
 #define DOCUMENT_BYTES 262144u
 
+/* Only these kit definitions contribute a binding name to the output. */
+int kit_instance(const DefInfo *d);
+
 /* Return the checked document. A refused program has no document. */
 int json_document(Machine *m, const char **text, size_t *len);
 

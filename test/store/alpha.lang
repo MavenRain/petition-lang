@@ -1,0 +1,2 @@
+-- Location and spelling do not change the local indices.
+def preserve : (other : Nat) -> Nat := fun (inner : Nat) => inner

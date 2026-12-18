@@ -175,6 +175,7 @@ typedef struct {
   int line, col;
   const Plan *plan;
   const char *normal;
+  struct Cell *judgment; /* Kernel only. Retain the checked type and cell. */
 } DefInfo;
 
 /* The checked program and the evaluation state. No global state: every

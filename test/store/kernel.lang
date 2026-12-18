@@ -1,0 +1,9 @@
+def Left : U 0 := fiber 17 2
+def Right : U 0 := fiber 18 2
+def swap : Equiv Left Right := iso Left Right 1 0
+def along : Path (U 0) Left Right := ua swap
+def startPoint : El Left := point Left 0
+def endPoint : El Right := point Right 1
+def moved : El Right := coe along 0 1 startPoint
+def transportLaw : Path (El Right) moved endPoint := refl
+def liftLaw : PathP (fun i => El (at along i)) startPoint endPoint := line (fun i => coe along 0 i startPoint)

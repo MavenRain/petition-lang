@@ -20,6 +20,7 @@ struct Term {
   TermKind kind;
   int line;
   int col;
+  int width; /* Width of the head token, in bytes. */
   const char *name;
   uint64_t nat;
   const Term *left;

@@ -266,4 +266,5 @@ a `petition-kernel` version 1 judgment report. It lists each name,
 type and normal form. The display limit is 4,096 bytes per normal
 form including the terminator. The report is for inspection. It
 cannot serve as a stored derivation, content hash input, executable,
-or weight certificate. S3 must retain resolved terms and dependencies.
+or weight certificate. The [S3 store](STORE.md) keeps the resolved
+terms and dependencies separately.

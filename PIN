@@ -10,3 +10,6 @@ S1 gate date: 2026-12-18 UTC
 S2 gate date: 2026-12-18 UTC
 S2 hosts: tcc 0.9.28rc and Apple clang 21.0.0, AArch64 Darwin
 S2 sanitizer build: clang -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all
+S3 gate date: 2026-12-18 UTC
+S3 host: Darwin 25.4.0 arm64, TinyCC 0.9.28rc and Apple clang 21.0.0
+S3 SQLite: 3.51.0 headers and library, linked with -lsqlite3

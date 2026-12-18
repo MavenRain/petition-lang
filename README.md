@@ -8,7 +8,8 @@ The first planned end-to-end case pairs `r` with a finite table of
 issue records for `Issues r`. One address token selects a record.
 A transformer in a GGUF file emits its bytes and stops.
 
-**S2** adds a [finite proof kernel](docs/KERNEL.md) and
+**S3** stores checked definitions in [one SQLite file](docs/STORE.md).
+It retains the [finite proof kernel](docs/KERNEL.md) and
 [checks before execution](docs/SAFETY.md) for the TinyCC inventory kit.
 The two profiles are separate. The compiler refuses the original
 overflow examples. GitHub links, weight generation and execution proofs
@@ -20,6 +21,7 @@ remain planned. See the [specification](SPEC.md) and [host probes](probe/CAPABIL
 |---|---|
 | Check and evaluate a small typed program today | Run the inventory sample below. |
 | Compute dependent transport | Run the [kernel example](test/kernel/computation.lang). |
+| Change a definition and check its callers | Use a [checked transaction](docs/STORE.md). |
 | Compare safe and refused arithmetic | Use [bounded calls](examples/bounded.lang) and [unrestricted entries](examples/entries.lang). |
 | Check a GitHub collection link | Review the [link laws](SPEC.md#6-core-operations) for S5. |
 | Compile a table to weights | See [the machine and target](SPEC.md#7-machine-target-and-proofs) for S6 to S8. |
@@ -51,6 +53,22 @@ build/langc eval test/kernel/computation.lang image
 The result is `point (fiber 18 2) 1`. A checked bijection moves
 point 0 of fibre 17 to point 1 of fibre 18. The proof report and
 inventory JSON cannot run a transformer.
+
+## Store an inventory
+
+Choose a new path for the database. Run each command from the root.
+
+```sh
+build/langc --db build/sample.db add examples/inventory.lang
+build/langc --db build/sample.db query callers stock
+build/langc --db build/sample.db rename stock stockList
+build/langc --db build/sample.db query name stockTotal
+build/langc --db build/sample.db verify
+```
+
+Both `stockRed` and `stockTotal` call the same slot after the rename.
+Their keys stay the same. Use [the store guide](docs/STORE.md) to
+change content or attach a test or a specification.
 
 Read the [request](design/DESIGN.md), [status](docs/STATUS.md) and
 [validation results](docs/VALIDATION.md).

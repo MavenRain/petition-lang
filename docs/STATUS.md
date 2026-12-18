@@ -1,11 +1,17 @@
 # petition-lang status
 
-S2 implements two bounded profiles on 2026-12-18 UTC. The
+S3 stores and updates two bounded profiles on 2026-12-18 UTC. The
 [specification](../SPEC.md) retains the four fixed choices, 13 rulings
-and eight confirmed readings. S3 is next. The [plan](PLAN.md) runs
+and eight confirmed readings. S4 is next. The [plan](PLAN.md) runs
 through S12.
 
 ## What works
+
+- The [checked store](STORE.md) uses one SQLite file. It keeps
+  resolved records, names, caller edges and specification links.
+  An edit checks the affected definitions and replays the stored
+  result before commit. A rename changes one binding. TinyCC and
+  Clang reopened the closed file on the same Mac.
 
 - The [finite proof kernel](KERNEL.md) checks Dedekind paths, exact
   `PathP` families, faces, filling, Glue, finite univalence and local
@@ -46,9 +52,12 @@ conservative. The kit can refuse safe code when it lacks a bound.
 The tests do not prove general soundness, complete normalization
 for arbitrary cubical type theory or safety of a future backend.
 
-S3 must store resolved checked definitions and update them in one
-transaction. The display reports omit dependencies. Never use them
-as content identities. S4 must check actual cell quotients, duals
-and twisted monoid actions. GitHub links, the machine, weights, GGUF
-insertion and execution proofs remain planned. No inference,
-registry entry or paid endpoint is part of S2.
+The display reports omit dependencies. Never use them as content
+identities. The store rejects all weight targets. It has no checker
+for weight certificates. Test transfer to another host, power loss
+and recovery separately. No cross-host result follows from this gate.
+
+S4 must check actual cell quotients, duals and twisted monoid actions.
+GitHub links, the machine, weights, GGUF insertion and execution proofs
+remain planned. No inference, registry entry or paid endpoint is part
+of S3.

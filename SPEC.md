@@ -1,6 +1,7 @@
 # petition-lang specification
 
-S1 specification with S2 limits, 2026-12-18 UTC. [The request](design/DESIGN.md) sets
+S1 specification with S2 limits and S3 storage, 2026-12-18 UTC.
+[The request](design/DESIGN.md) sets
 the requirements. [The plan](docs/PLAN.md) assigns them to slices.
 Section 9 records the rulings and remaining work. The
 [status](docs/STATUS.md) records what actually runs.
@@ -440,8 +441,21 @@ A contract specifies a definition. It has no blockchain role.
 Use SQLite for the first store. Move a closed, consistent database.
 Never copy a live store while ignoring its journals.
 The S1 experiment checks one rollback and a read-only reopen.
-S3 must test atomic updates, reuse, rename cost, invalidation and
-portability.
+
+### S3 storage profile
+
+Use [record version 1 and checking rules 1](docs/STORE.md#identity-version-1).
+Use SHA-256 on the complete binary type and body record. Use local
+indices for binders and content digests for globals. Keep a separate
+slot reference for each occurrence. Two names with equal content can
+have different dependents. Count type and body references as possible
+conversion inputs. Pin the embedded domain and refuse a rule mismatch.
+
+The [transaction rules](docs/STORE.md#relations-and-changes) apply to
+both S2 profiles. Resolve each profile in its own context. Check the
+submitted scope even if the type key did not change. Reuse no body
+in the affected closure. Replay the stored result with full bounds.
+Keep every weight target disabled until a certificate checker exists.
 
 ## 9. Decisions and open items
 
@@ -501,8 +515,8 @@ The confirmed readings have the following effects.
 - O2. The [finite kernel](docs/KERNEL.md) checks the cubical and
   coordinate rules. S4 must give the quotient construction, duals,
   monoid actions and proofs for the concrete structures.
-- O3. Define the encoding version, hash inputs, conversion dependencies
-  and transaction tests. Verify transfer between hosts.
+- O3. S3 checks a closed file with two compiler builds on one host.
+  Verify transfer between hosts. Keep power-loss tests separate.
 - O4. Set machine limits and the fixed-point formats. Prove the
   standalone case before testing routing and preservation on a base.
 - O5. Check the section 7 research parameters, masking and soundness
@@ -532,7 +546,7 @@ S1 completed on 2026-12-18 UTC. The [host probes](probe/CAPABILITY.md)
 and [kit gate](docs/VALIDATION.md) passed. The selected standalone
 header declares 12 tensors and 22 metadata pairs. S2 adds the finite
 kernel and the shared refusal checks. See [status](docs/STATUS.md)
-for their scope. S3 covers checked storage and transactions.
+for their scope. S3 adds [checked storage and transactions](docs/STORE.md).
 
 S10 gives each operation one canonical form. Supply `langc fmt`,
 `langc check --json` with fix hints and counts for parsed and typed

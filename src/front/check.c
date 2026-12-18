@@ -4,6 +4,7 @@
    hint) or its type is inferred. Two types are equal when their normal forms
    are equal (front/eval.c). The checker writes core terms (front/core.h). */
 #include "front/check.h"
+#include "front/recheck.h"
 #include "front/plan.h"
 #include "kernel/kernel.h"
 
@@ -39,6 +40,7 @@ typedef struct {
   uint32_t eta_count;
   uint32_t self;      /* the family whose fields are checked, or NO_FAMILY */
   uint32_t self_uses; /* the uses of that family in the current field */
+  Recheck *plan;
 } Checker;
 
 typedef enum {
@@ -1415,12 +1417,25 @@ static int check_family(Checker *c, const Decl *d) {
   return 1;
 }
 
+const DefInfo *prior_definition(Machine *m, Recheck *plan, int *keep_body) {
+  uint32_t i = m->def_count;
+  *keep_body = 0;
+  if (!plan || !plan->old->checked || i >= plan->old->def_count ||
+      plan->use[i] == CHECK_BOTH || plan->old->defs[i].origin != ORIGIN_PROGRAM ||
+      strcmp(m->def, plan->old->defs[i].name)) return NULL;
+  *keep_body = plan->use[i] == KEEP_BOTH;
+  plan->types_kept++;
+  if (*keep_body) plan->bodies_kept++;
+  return &plan->old->defs[i];
+}
+
 static int check_def(Checker *c, const Decl *d) {
   Machine *m = c->m;
+  int keep;
+  const DefInfo *old = prior_definition(m, c->plan, &keep);
   uint64_t level = 0;
-  const Core *t = check_type(c, d->type, &level);
-  const Value *tv = here(c, t);
-  const Core *body = check(c, d->body, tv);
+  const Value *tv = old ? old->type : here(c, check_type(c, d->type, &level));
+  const Core *body = keep ? old->body : check(c, d->body, tv);
   DefInfo *info = &m->defs[m->def_count];
   if (body == NULL || m->diag->set)
     return 0;
@@ -1455,6 +1470,11 @@ static int check_decl(Checker *c, const Decl *d) {
 }
 
 int check_program(Arena *arena, const DeclList *decls, Machine *m, Diag *diag) {
+  return recheck_program(arena, decls, m, diag, NULL);
+}
+
+int recheck_program(Arena *arena, const DeclList *decls, Machine *m, Diag *diag,
+                    Recheck *plan) {
   Checker c;
   size_t ctors = 0;
   size_t i;
@@ -1474,6 +1494,7 @@ int check_program(Arena *arena, const DeclList *decls, Machine *m, Diag *diag) {
   m->ctor_cap = (uint32_t)ctors;
   memset(&c, 0, sizeof c);
   c.m = m;
+  c.plan = plan;
   c.decls = decls;
   for (i = 0; i < decls->count; i++) {
     c.decl_index = i;
@@ -1486,7 +1507,7 @@ int check_program(Arena *arena, const DeclList *decls, Machine *m, Diag *diag) {
     if (decls->items[i].origin == ORIGIN_PROGRAM &&
         (i == 0 || decls->items[i - 1].origin == ORIGIN_DOMAIN) &&
         kernel_type_head(decls->items[i].type))
-      return kernel_program(m, decls, i);
+      return plan ? recheck_kernel(m, decls, i, plan) : kernel_program(m, decls, i);
     if (!check_decl(&c, &decls->items[i]) || diag->set) {
       diag_at(diag, decls->items[i].line, decls->items[i].col);
       return 0;

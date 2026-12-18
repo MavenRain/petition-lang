@@ -290,7 +290,7 @@ static int value_json(Out *o, const Value *type, const Value *v) {
 }
 
 /* Functions, types, families and proofs are not instances. */
-static int is_instance(const DefInfo *d) {
+int kit_instance(const DefInfo *d) {
   if (d->origin != ORIGIN_PROGRAM)
     return 0;
   switch (d->type->kind) {
@@ -339,7 +339,7 @@ int prepare_kit_output(Machine *m, const char **text, size_t *len) {
     return diag_fail(m->diag, "OOM", NULL, "the arena limit is reached");
   ok = put_text(&o, "{") && put_string(&o, LANG_NAME) && put_text(&o, ":1,\"instances\":[");
   for (i = 0; ok && i < m->def_count; i++) {
-    if (is_instance(&m->defs[i])) {
+    if (kit_instance(&m->defs[i])) {
       ok = instance_json(&o, i, type_text, first);
       if (!ok) diag_at(m->diag, m->defs[i].line, m->defs[i].col);
       first = 0;

@@ -186,7 +186,12 @@ int lex_source(Arena *arena, const char *source, const char *text, size_t len, T
     if (lx.pos >= lx.len) break;
     char c = peek(&lx, 0);
     int ok = is_ident_start(c) ? lex_ident(&lx) : is_digit(c) ? lex_nat(&lx) : lex_symbol(&lx);
-    if (!ok) return 0;
+    if (!ok) {
+      diag->input_line = lx.line;
+      diag->input_col = lx.col;
+      diag->input_width = 1;
+      return 0;
+    }
   }
   push(&lx, TOK_EOF, lx.pos, lx.line, lx.col);
   out->items = tokens;

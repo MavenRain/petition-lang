@@ -72,6 +72,7 @@ typedef struct {
   const Decl *decl;
   const Term *site;
   Cell **defs;
+  Recheck *plan;
   const Local *locals;
   const char *dim[DIMENSIONS];
   unsigned dims, work;

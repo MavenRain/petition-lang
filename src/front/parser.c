@@ -67,6 +67,11 @@ static int oom(Parser *p) {
 }
 
 static int fail_at(Parser *p, const Token *tok, const char *what) {
+  if (!p->diag->set) {
+    p->diag->input_line = tok->line;
+    p->diag->input_col = tok->col;
+    p->diag->input_width = (int)tok->len;
+  }
   return diag_fail(p->diag, "PARSE_EXPECT", p->def, "%s:%d:%d: expected %s, found %s",
                    p->source, tok->line, tok->col, what, tok_kind_name(tok->kind));
 }
@@ -78,6 +83,9 @@ static int expect(Parser *p, TokKind kind, const char *what) {
 static int enter(Parser *p) {
   p->depth++;
   if (p->depth <= PARSE_MAX_DEPTH) return 1;
+  p->diag->input_line = cur(p)->line;
+  p->diag->input_col = cur(p)->col;
+  p->diag->input_width = (int)cur(p)->len;
   return diag_fail(p->diag, "PARSE_DEPTH", p->def, "%s:%d:%d: terms nest deeper than %d levels",
                    p->source, cur(p)->line, cur(p)->col, PARSE_MAX_DEPTH);
 }
@@ -98,7 +106,7 @@ static const char *take_name(Parser *p, const char *what) {
   return token_text(p, tok);
 }
 
-static Term *make_term(Parser *p, TermKind kind, int line, int col) {
+static Term *make_term(Parser *p, TermKind kind, int line, int col, int width) {
   Term *term = arena_alloc(p->arena, sizeof *term);
   if (term == NULL) {
     oom(p);
@@ -107,6 +115,7 @@ static Term *make_term(Parser *p, TermKind kind, int line, int col) {
   term->kind = kind;
   term->line = line;
   term->col = col;
+  term->width = width;
   return term;
 }
 
@@ -191,7 +200,7 @@ static int parse_bare(Parser *p, Binders *out) {
 static const Term *wrap(Parser *p, TermKind kind, const Binders *b, const Term *body) {
   const Term *acc = body;
   for (size_t i = b->count; i > 0 && acc != NULL; i--) {
-    Term *node = make_term(p, kind, b->tok->line, b->tok->col);
+    Term *node = make_term(p, kind, b->tok->line, b->tok->col, (int)b->tok->len);
     if (node == NULL) return NULL;
     node->name = b->names[i - 1];
     node->left = b->type;
@@ -240,7 +249,7 @@ static const Term *parse_universe(Parser *p) {
     fail_at(p, cur(p), "a universe level after 'Type'");
     return NULL;
   }
-  Term *term = make_term(p, TERM_UNIV, tok->line, tok->col);
+  Term *term = make_term(p, TERM_UNIV, tok->line, tok->col, (int)tok->len);
   if (term == NULL) return NULL;
   term->nat = cur(p)->nat;
   bump(p);
@@ -275,7 +284,7 @@ static const Term *parse_paren(Parser *p) {
 
 static const Term *parse_leaf(Parser *p, TermKind kind) {
   const Token *tok = cur(p);
-  Term *term = make_term(p, kind, tok->line, tok->col);
+  Term *term = make_term(p, kind, tok->line, tok->col, (int)tok->len);
   if (term == NULL) return NULL;
   term->nat = tok->nat;
   term->name = kind == TERM_VAR ? token_text(p, tok) : NULL;
@@ -314,7 +323,7 @@ static const Term *parse_app(Parser *p) {
   const Term *head = parse_atom(p);
   while (head != NULL && starts_atom(cur(p)->kind)) {
     const Term *arg = parse_atom(p);
-    Term *app = arg == NULL ? NULL : make_term(p, TERM_APP, head->line, head->col);
+    Term *app = arg == NULL ? NULL : make_term(p, TERM_APP, head->line, head->col, head->width);
     if (app == NULL) return NULL;
     app->left = head;
     app->right = arg;
@@ -331,7 +340,7 @@ static const Term *parse_term_body(Parser *p) {
   const Token *arrow = cur(p);
   bump(p);
   const Term *body = parse_term(p);
-  Term *pi = body == NULL ? NULL : make_term(p, TERM_PI, arrow->line, arrow->col);
+  Term *pi = body == NULL ? NULL : make_term(p, TERM_PI, arrow->line, arrow->col, (int)arrow->len);
   if (pi == NULL) return NULL;
   pi->name = NULL;
   pi->left = head;

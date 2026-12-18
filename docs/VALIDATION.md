@@ -1,5 +1,86 @@
 # Validation
 
+## S3 checks, 2026-12-18 UTC
+
+Run from the root on a host with the SQLite headers and library.
+Use [PIN](../PIN). Force each compiler change.
+
+```text
+make -B check TCC=clang CC=clang
+make -B check 'HOST=clang -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all' CC=clang
+make -B check TCC=tcc CC=clang
+```
+
+Each gate includes [the CLI tests](../test/s3.c) and
+[the SQL tests](../test/transactions.c). Use `make check-store`
+for those tests alone. See [the storage rules](STORE.md).
+
+- The CLI ran 155 commands. It checked 17 complete refusal diagnostics.
+  It compared names, hashes and callers after each failed content edit.
+  The tests cover capture, alpha conversion, shadowing, equal objects
+  with distinct slots, changed content and a refused target.
+- The SQL tests ran 235 store commands with 116 expected failures.
+  They imported, updated and verified 18 accepted files. All 78 inputs
+  in the S2 safety, emission and kernel refusal lists failed import with
+  the expected code. An unsuccessful first add left no schema.
+- Three SHA-256 vectors and a fixed byte record check the encoding.
+  Collision controls change the length or the last byte after zero
+  bytes. The tests compare complete tables in both directions. A
+  redirect between equal targets preserves the caller key and changes
+  its dependency. Tests also cover a wrong domain, missing links,
+  altered records and an unrelated database.
+- An edit to `units` reached six bodies, one test, one contract and
+  one proof. The edit pass retained 19 of 20 types. Updating `bound`
+  with its constructor reached four bodies. The pass retained 18 types.
+  The two dependent types required fresh checks. A change to `bound`
+  alone failed at `shipment`. Reuse does not bypass the old context
+  check or the final cold replay.
+- The tests force failures in resolution, typing, conversion, safety,
+  proofs, tests, contracts, object insertion, certificate removal,
+  slot and binding writes, reference insertion, replay and commit.
+  They check rollback and reject an extra write during rename. A
+  successful edit removed six old certificate links. It retained
+  14 links on other slots. No token authorizes a weight target.
+- A read-only process saw the old key inside two writer transactions.
+  Its held snapshot blocked the first commit. After rollback and
+  release, the next commit succeeded and the reader saw the new state.
+  The report limit test accepts 2,500 printed values and 500 unprinted
+  functions. It refuses 400 extra printed values.
+
+### Rename cost
+
+The test uses SQLite 3.51.0 statement counters, the authorizer and
+the total change count. Check the rows after each measurement.
+
+| Direct callers | VM steps | Full scan steps | Reads of refs | Rows changed |
+|---:|---:|---:|---:|---:|
+| 0 | 118 | 0 | 0 | 1 |
+| 1 | 118 | 0 | 0 | 1 |
+| 32 | 118 | 0 | 0 | 1 |
+| 1,024 | 118 | 0 | 0 | 1 |
+
+These are SQLite instruction counts for this build. Index depth,
+page activity and elapsed time can vary. No caller rows change.
+
+### Transfer and prior checks
+
+After a clean close with no journals, the CLI test moved the main
+file alone and reopened it read-only. It checked the rows, digests,
+relations and queries. A second test used 43 definitions from
+inventory and the kernel computation file. TinyCC wrote the file.
+Clang verified it after a move and renamed `stock` to `stockList`.
+After a second move TinyCC verified the same content and new name.
+Both moves preserved the file hash. This used one arm64 Darwin host.
+Transfer to a different host and recovery after power loss remain
+untested.
+
+The S3 base includes the reserved `refl` check. The S2 command test
+now runs 502 commands, 82 refusal files and 10 golden examples.
+The original S2 results below describe the earlier handoff. The
+remaining S2 groups kept their counts. The inventory total is 70.
+The transport result is `point (fiber 18 2) 1`. The original entries
+and trap still fail with empty stdout before a destination write.
+
 ## S2 checks, 2026-12-18 UTC
 
 Run each command from the repository root. Use the versions in

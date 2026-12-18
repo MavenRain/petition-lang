@@ -49,13 +49,24 @@ void *allocate(Kernel *k, size_t bytes) {
 }
 
 /* Bound all structural recursion before inspecting the rules. */
-static void syntax(Kernel *k, const Term *t, unsigned depth) {
+static void syntax(Kernel *k, const Term *t, unsigned depth, int check_binders) {
   if (!t) return;
   k->site = t;
   charge(k, 1);
   if (depth > K_DEPTH) refuse(k, "K_BOUND", "kernel syntax is too deep");
-  syntax(k, t->left, depth + 1);
-  syntax(k, t->right, depth + 1);
+  syntax(k, t->left, depth + 1, check_binders);
+  if (check_binders && t->kind == TERM_LAM) {
+    /* Resolved indices omit spelling. Keep the source freshness rule
+       even when the type need not be formed again. A lexical name
+       suffices here since no cell is evaluated in this traversal. */
+    Local local = {t->name, NULL, k->locals};
+    binder(k, t);
+    k->locals = &local;
+    syntax(k, t->right, depth + 1, 1);
+    k->locals = local.prev;
+  } else {
+    syntax(k, t->right, depth + 1, check_binders);
+  }
 }
 
 typedef struct {
@@ -187,6 +198,8 @@ static void show_type(Text *s, Type *t) {
 
 static void definition(Kernel *k, const Decl *d, Text *doc, int comma) {
   Machine *m = k->m;
+  const DefInfo *old;
+  int keep;
   Cell *x;
   DefInfo *info = &m->defs[m->def_count];
   char buf[4096];
@@ -199,12 +212,15 @@ static void definition(Kernel *k, const Decl *d, Text *doc, int comma) {
   if (d->is_rec) refuse(k, "REFUSE_REC", "recursive definitions are refused");
   if (kernel_reserved(d->name) || name_owner(m, d->name))
     refuse(k, "REFUSE_NAME", "a core, domain or earlier name is in use");
-  syntax(k, d->type, 0);
-  syntax(k, d->body, 0);
-  if (is(form(k, d->type), "TwistLaw", 2)) {
+  old = prior_definition(m, k->plan, &keep);
+  syntax(k, d->type, 0, old && !keep);
+  syntax(k, d->body, 0, 0);
+  if (keep) {
+    x = old->judgment;
+  } else if (is(form(k, d->type), "TwistLaw", 2)) {
     x = twist_law(k, d);
   } else {
-    Type *expected = read_type(k, d->type);
+    Type *expected = old ? old->judgment->type : read_type(k, d->type);
     x = check_cell(k, d->body, expected);
   }
   if (k->dims || k->locals || x->dims) refuse(k, "K_SCOPE", "a local escaped its context");
@@ -220,6 +236,7 @@ static void definition(Kernel *k, const Decl *d, Text *doc, int comma) {
   info->col = d->col;
   info->normal = arena_strndup(m->arena, normal.buf, normal.used);
   if (!info->normal) refuse(k, "OOM", "no space for the kernel result");
+  info->judgment = x;
   k->defs[m->def_count++] = x;
 }
 
@@ -239,9 +256,14 @@ static void check_file(Kernel *k, size_t first) {
 }
 
 int kernel_program(Machine *m, const DeclList *decls, size_t first) {
+  return recheck_kernel(m, decls, first, NULL);
+}
+
+int recheck_kernel(Machine *m, const DeclList *decls, size_t first, Recheck *plan) {
   Kernel k;
   memset(&k, 0, sizeof k);
   k.m = m;
+  k.plan = plan;
   k.work = CUBE_WORK;
   k.decls = decls;
   if (setjmp(k.stop)) return 0;

@@ -26,6 +26,8 @@ typedef struct {
   int set;
   int line;
   int col;
+  /* The reader also embeds this position in its original message. */
+  int input_line, input_col, input_width;
   int domain_line, domain_col;
   const char *code;
   char def[64];

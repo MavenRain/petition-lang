@@ -1,0 +1,1 @@
+def swap : Equiv Left Right := iso Left Right 0 1

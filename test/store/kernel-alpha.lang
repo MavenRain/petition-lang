@@ -1,0 +1,1 @@
+def liftLaw : PathP (fun s => El (at along s)) startPoint endPoint := line (fun t => coe along 0 t startPoint)

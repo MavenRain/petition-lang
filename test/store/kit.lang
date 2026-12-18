@@ -1,0 +1,20 @@
+def units : Nat := 2
+def subtotal : Nat := natMul units 2
+def within : Flag := natLe subtotal 8
+def minimum : Flag := natLe 2 units
+def arithmetic : Eq (Prod Nat Nat) (pair subtotal (natSub subtotal units)) (pair (natAdd units units) units) := refl
+def fixed : Nat := 7
+def indirect : Nat := natAdd fixed 1
+def proof : Eq Nat indirect 8 := refl
+def bound : Nat := 3
+def Index : Type 0 := Lot bound
+def shipment : Index := makeLot 3 19
+def factor : Nat := 1
+def scaleBy : Nat -> Nat := fun x => natMul x factor
+def preserve : (n : Nat) -> Nat := fun (x : Nat) => x
+def alias : Nat := 2
+def distinct : Nat := natMul alias 2
+def eitherSide : Nat := natAdd units alias
+def firstOf : Nat -> Nat -> Nat := fun x y => x
+def lastOf : Nat -> Nat -> Nat := fun x y => y
+def annotated : (t : Index) -> Index := fun (x : Index) => x

@@ -1,7 +1,8 @@
 # Working on petition-lang
 
 The compiler checks [finite kernel files](docs/KERNEL.md) and the
-[inventory kit](docs/SAFETY.md) separately. Read the
+[inventory kit](docs/SAFETY.md) separately. The [store](docs/STORE.md)
+keeps both contexts in one SQLite file. Read the
 [specification](SPEC.md) and [status](docs/STATUS.md) before changes.
 Keep the [request](design/DESIGN.md) verbatim. Use plain English
 and ASCII hyphens elsewhere.
@@ -13,6 +14,7 @@ See [PIN](PIN) and the [kit guide](docs/host/README.md).
 
 ```sh
 make check
+make check-store
 build/langc check test/kernel/computation.lang
 build/langc eval test/kernel/computation.lang image
 build/langc check examples/inventory.lang
@@ -34,7 +36,7 @@ outside the tree. Do not build, import or run their contents.
 |---|---|
 | S1 complete | Rulings, SPEC, TinyCC and SQLite probes, read-only GGUF header probe |
 | S2 | Finite proof kernel and preflight of the JSON kit. See the limits in STATUS. |
-| S3 | Codebase database and checked transactions |
+| S3 | Checked SQLite transactions, dependencies, queries and rename |
 | S4 | Cell monads, duals, finite observational quotients, twisted intervals and twisted finite monoids |
 | S5 | GitHub link types and laws |
 | S6 | Abstract machine, reference evaluator and trace format |
