@@ -199,6 +199,7 @@ typedef struct {
   const char *document;
   size_t document_len;
   unsigned kernel_work; /* Charged units in this successful kernel pass. */
+  unsigned laws_discharged; /* Completed guest judgments. Never serialized. */
   int checked;
 } Machine;
 

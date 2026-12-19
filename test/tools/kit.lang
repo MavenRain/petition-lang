@@ -1,0 +1,4 @@
+def tag' : Lot 3 := makeLot 3 40
+def recordCost : (n : Nat) * Eq Nat n (lotPrice tag') := pack 40 refl
+def proofOfCost : Eq Nat (witness recordCost) (lotPrice tag') := payload recordCost
+def reassemble : (x : Prod (Lot 3) (Lot 3)) -> Eq (Prod (Lot 3) (Lot 3)) (pair (first x) (second x)) x := fun z => refl

@@ -1,0 +1,5 @@
+def rowA : U 0 := fiber 9 2
+def rowB : U 0 := fiber 10 2
+def keepA : Path (U 0) rowA rowA := refl
+def wrong : Path (U 0) rowA rowB := refl
+def afterError : El rowB := point rowB 1

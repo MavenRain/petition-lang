@@ -791,6 +791,10 @@ description front matter and three to five graded examples. Compare
 the same tasks in petition-lang, Python and Rust. Record the tokenizer,
 inputs and token counts.
 
+See the [canonical forms and counts](docs/TOOLS.md), the
+[stdio contract](docs/MCP.md), the [graded examples](SKILL.md)
+and the [measured inputs](docs/TOKENS.md).
+
 S11 prepares the MCP registry entry, OpenAPI description, llms.txt,
 funding manifest and one paid endpoint. Defer hosting selection.
 Use a payment provider per call. Include the price in HTTP 402.

@@ -1,5 +1,58 @@
 # Validation
 
+## S10 checks, 2026-12-19 UTC
+
+Run `make check-tools` for the [source tools](TOOLS.md) and the
+[local MCP server](MCP.md). The full gate includes this target.
+Force a build when you change the compiler. Run each command
+from the repository root.
+
+```sh
+/usr/bin/time -l make -B check TCC=tcc CC=clang
+/usr/bin/time -l make -B check TCC=clang CC=clang
+/usr/bin/time -l make -B check "HOST=clang -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all" CC=clang
+/usr/bin/time -l make -B check
+```
+
+| Build | Exit | Seconds elapsed | Maximum resident bytes |
+|---|---:|---:|---:|
+| TinyCC | 0 | 471.78 | 108,904,448 |
+| Clang | 0 | 406.81 | 51,216,384 |
+| Strict ASan and UBSan | 0 | 911.49 | 239,976,448 |
+| Default | 0 | 430.13 | 133,251,072 |
+
+Each row covers one build and its tests on the same Mac. Other
+local work ran during the checks. Do not use these times to rank
+the compilers. The table shows the runs before the review fix
+for the invalid request ID in `src/tools/mcp.c`. That fix added
+two protocol cases. All four builds ran again on the fixed tree
+before the commit, with the counts below.
+
+- The [C checks](../test/tools.c) ran the CLI 278 times. They
+  compared 22 pairs of format results and read 60 check reports.
+  They compared checked output bytes and selected evaluations
+  before and after formatting. Refused input gave no formatted
+  source. The cases include names, raw quoted bytes, comments,
+  `PathP`, quantified laws and incomplete checks in both profiles.
+- The [protocol tests](../test/mcp_cli.h) read 43 reply frames.
+  SQLite read the JSON independently. Checks include framing,
+  initialization, both tool schemas, malformed requests, size
+  limits, recovery and agreement with the CLI. Each build passed
+  all 5,143 source and protocol checks.
+- A separate local comparison covered 49 accepted files and
+  225 refusals. Both tools agreed with the CLI. A client with
+  two open pipes read 15 replies from the TinyCC build before
+  EOF. It split a UTF-8 character and a CRLF between writes.
+  It checked both sides of the depth, value, member and ID limits.
+- After each gate the kit reported 17 parsed definitions, 17
+  typed definitions and 14 laws for [laws.lang](../examples/laws.lang).
+  The [indexed example](../test/tools/indexed.lang) gave 5, 5 and
+  3. The [refusal](../test/tools/refuse.lang) gave 5, 3 and 1
+  with `K_ENDPOINT` at line 4, column 37.
+
+See [the measured inputs](TOKENS.md) for the separate source
+comparison. These tests used no network or model.
+
 ## S9 checks
 
 Run `make check-stark` for the focused [machine proof](STARK.md)

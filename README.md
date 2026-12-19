@@ -7,7 +7,11 @@ For a codebase `r`, `issuesOf r` returns a value of type `Issues r`.
 gives `err wrongRepo`. All checks use local bytes. A link gives no
 evidence of existence, access or service state.
 
-**S9** proves one [machine execution](docs/STARK.md) on a checked
+**S10** adds [source tools](docs/TOOLS.md) for both profiles.
+The compiler formats checked source and reports counts and fix
+hints. Use the [five graded examples](SKILL.md) to start.
+
+S9 proves one [machine execution](docs/STARK.md) on a checked
 table. The TinyCC verifier checks all openings, the exact output,
 and the final stop. Use public inputs only. The proof discloses
 the selected token.
@@ -37,7 +41,12 @@ and [host probes](probe/CAPABILITY.md).
 
 | Task | Where to start |
 |---|---|
-| Check and evaluate a small typed program today | Run the inventory sample below. |
+| Check and evaluate a typed program | Run the inventory sample below. |
+| Get a diagnostic and proof counts | Run `build/langc check --json test/tools/indexed.lang`. Expect five definitions and three laws. |
+| Format checked source | Run `build/langc fmt examples/lookup.lang`. Read the [canonical forms](docs/TOOLS.md#canonical-text). |
+| Check canonical bytes in a gate | Run `build/langc fmt --check examples/skill/discount.lang`. Expect exit 0 and no output. |
+| Connect a local editor | Start `build/langc mcp`. Use the [stdio handshake](docs/MCP.md#session) before calling a tool. |
+| Compare source token counts | See [three tasks](docs/TOKENS.md) in petition-lang, Python and Rust. |
 | Compute dependent transport | Run the [kernel example](test/kernel/computation.lang). |
 | Compute with a quotient and both observations | Run the [cell example](examples/cells.lang). |
 | Change a definition and check its callers | Use a [checked transaction](docs/STORE.md). |

@@ -13,6 +13,7 @@
 #include "gguf.h"
 #include "store/store.h"
 #include "store/target.h"
+#include "tools/tools.h"
 #endif
 
 #define ARENA_LIMIT_BYTES ((size_t)1 << 30)
@@ -22,6 +23,9 @@ typedef enum {
   CMD_EVAL,
   CMD_BUILD,
 #ifdef PETITION_STORE
+  CMD_CHECK_JSON,
+  CMD_FMT,
+  CMD_FMT_CHECK,
   CMD_WEIGHTS,
   CMD_CERTIFICATE,
   CMD_CHECK_WEIGHTS,
@@ -54,6 +58,7 @@ static const struct {
   {"trace", CMD_TRACE},
   {"check-trace", CMD_CHECK_TRACE},
 #ifdef PETITION_STORE
+  {"fmt", CMD_FMT},
   {"weights", CMD_WEIGHTS},
   {"certificate", CMD_CERTIFICATE},
   {"check-weights", CMD_CHECK_WEIGHTS},
@@ -72,7 +77,10 @@ static int usage(FILE *err) {
         "       langc trace PROG TABLE TOKEN [-o OUT]\n"
         "       langc check-trace PROG TABLE TOKEN TRACE\n", err);
 #ifdef PETITION_STORE
-  fputs("       langc weights PROG TABLE [-o NEW]\n"
+  fputs("       langc check --json PROG\n"
+        "       langc fmt [--check] PROG\n"
+        "       langc mcp\n"
+        "       langc weights PROG TABLE [-o NEW]\n"
         "       langc certificate PROG TABLE WEIGHTS [-o NEW]\n"
         "       langc check-weights PROG TABLE WEIGHTS CERTIFICATE\n"
         "       langc trace-commit PROG TABLE TOKEN\n"
@@ -112,7 +120,21 @@ static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
     return 0;
   }
   opt->prog_path = argv[2];
+#ifdef PETITION_STORE
+  if ((opt->command == CMD_CHECK && !strcmp(argv[2],"--json")) ||
+      (opt->command == CMD_FMT && !strcmp(argv[2],"--check"))) {
+    if (argc != 4) return diag_fail(diag,"USAGE",NULL,"supply one program path");
+    opt->command = opt->command == CMD_CHECK ? CMD_CHECK_JSON : CMD_FMT_CHECK;
+    opt->prog_path = argv[3];
+    return 1;
+  }
+#endif
   switch (opt->command) {
+#ifdef PETITION_STORE
+    case CMD_FMT:
+    case CMD_FMT_CHECK:
+    case CMD_CHECK_JSON:
+#endif
     case CMD_CHECK:
       return argc == 3 ? 1 : diag_fail(diag, "USAGE", NULL, "too many arguments");
     case CMD_EVAL:
@@ -361,12 +383,35 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
     return 2;
   }
 #endif
+#ifdef PETITION_STORE
+  if (opt->command == CMD_CHECK_JSON || opt->command == CMD_FMT ||
+      opt->command == CMD_FMT_CHECK) {
+    GuestReply reply;
+    int format = opt->command != CMD_CHECK_JSON;
+    int status;
+    read_source(arena,opt->prog_path,&text,&len,diag);
+    status = guest_reply(arena,opt->prog_path,text,len,format,diag,&reply);
+    if (format && status) return status;
+    if (opt->command == CMD_FMT_CHECK) {
+      if (len == reply.size && !memcmp(text,reply.data,len)) return 0;
+      diag_fail(diag,"FMT_DIFF",NULL,"run langc fmt on this file");
+      return 1;
+    }
+    return write_output(NULL,reply.data,reply.size,diag) ? status : 2;
+  }
+#endif
   if (!read_source(arena, opt->prog_path, &text, &len, diag)) return 2;
   DeclList decls;
   if (!front_load(arena, opt->prog_path, text, len, &decls, diag)) return 1;
   Machine machine;
   if (!check_program(arena, &decls, &machine, diag)) return 1;
   switch (opt->command) {
+#ifdef PETITION_STORE
+    case CMD_FMT:
+    case CMD_FMT_CHECK:
+    case CMD_CHECK_JSON:
+      return 2; /* Handled before the other file commands. */
+#endif
     case CMD_CHECK:
       puts("ok");
       return 0;
@@ -413,6 +458,8 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
 int main(int argc, char **argv) {
   Diag diag;
 #ifdef PETITION_STORE
+  if (argc > 1 && !strcmp(argv[1], "mcp"))
+    return argc == 2 ? mcp_stdio(stdin,stdout) : usage(stderr);
   if (argc > 1 && !strcmp(argv[1], "--db"))
     return argc >= 4 ? store_main(argv[2], argc-3, argv+3) : usage(stderr);
 #endif

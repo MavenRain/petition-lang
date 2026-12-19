@@ -1,0 +1,1 @@
+def red_stock : Nat := redTotal (cons (makeItem red 3 10) (cons (makeItem blue 1 40) (cons (makeItem red 5 2) nil)))

@@ -1,0 +1,2 @@
+def project : Codebase := codebase "https://github.com/Acme/Shop"
+def issue_link : LinkBytes := render (issuesOf project)

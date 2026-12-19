@@ -7,6 +7,22 @@ keeps both contexts in one SQLite file. Read the
 Keep the [request](design/DESIGN.md) verbatim. Use plain English
 and ASCII hyphens elsewhere.
 
+## Source tools
+
+Start with the five [graded examples](SKILL.md). Use the local
+compiler from the repository root. Keep one profile per file.
+
+1. Run `build/langc check --json FILE`. Require `ok` and check the
+   three [counts](docs/TOOLS.md#check-report). On failure read
+   the first diagnostic, its location and hint. Keep the claim
+   when you fix the source.
+2. Use `build/langc fmt FILE` to get canonical bytes on stdout.
+   Check the result with `build/langc fmt --check FILE` after
+   saving it. Keep all names and quoted bytes.
+3. Compare checked outputs and evaluations. Test both a good
+   input and a refusal. The [stdio server](docs/MCP.md) accepts
+   only source text for `check` and `fmt`.
+
 ## Checks
 
 Run from the repository root. Use this checkout's compiler.
@@ -15,6 +31,7 @@ See [PIN](PIN) and the [kit guide](docs/host/README.md).
 ```sh
 make check
 make check-store
+make check-tools
 build/langc check test/kernel/computation.lang
 build/langc eval test/kernel/computation.lang image
 build/langc check examples/inventory.lang
@@ -43,7 +60,7 @@ outside the tree. Do not build, import or run their contents.
 | S7 | Weight compiler and exactness certificate |
 | S8 | GGUF writer for one or several transformers, reader check and original tensor preservation |
 | S9 | Machine trace STARK with FRI and TinyCC verifier |
-| S10 | langc fmt, langc check --json, SKILL.md, langc mcp, README table and token comparison |
+| S10 | [Source tools](docs/TOOLS.md), [MCP](docs/MCP.md), [skill](SKILL.md), [tasks](README.md#when-to-use-petition-lang) and [token counts](docs/TOKENS.md) |
 | S11 | Discovery, funding files, one paid endpoint and use measurement |
 | S12 | Integer forward-pass STARK |
 

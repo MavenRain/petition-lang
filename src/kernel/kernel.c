@@ -480,6 +480,9 @@ static void definition(Kernel *k, const Decl *d, Text *doc, int comma) {
   if (!info->normal) refuse(k, "OOM", "no space for the kernel result");
   info->judgment = x;
   k->defs[m->def_count++] = x;
+  if (x->type->sort == PATH || x->type->sort == TWIST_LAW ||
+      x->type->sort == CASE_LAW || x->type->sort == LINK_LAW ||
+      x->type->sort == ADDRESS_LAW) m->laws_discharged++;
 }
 
 static void check_file(Kernel *k, size_t first) {

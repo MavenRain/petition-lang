@@ -1,11 +1,21 @@
 # petition-lang status
 
-S9 checks a public machine trace proof on 2026-12-19 UTC.
+S10 adds local source tools for the kernel and the kit.
+All four [S10 gates](VALIDATION.md#s10-checks-2026-12-19-utc)
+passed on 2026-12-19 UTC. Each ran 5,143 source tool checks.
 The [specification](../SPEC.md) retains the four fixed choices,
-13 rulings and eight confirmed readings. S10 is next.
+13 rulings and eight confirmed readings. S11 is next.
 The [plan](PLAN.md) runs through S12.
 
 ## What works
+
+- [Formatting](TOOLS.md) checks the input and output. The JSON
+  check reports guest counts and a fix hint on failure. The
+  [local MCP server](MCP.md) uses the same two operations. The
+  [skill](../SKILL.md) has five graded examples. The
+  [comparison](TOKENS.md) measures nine fixed sources. It does
+  not measure use of a service. Record version 2 and checking
+  rules 6 still apply.
 
 - The [machine trace proof](STARK.md) binds the program, machine,
   checked weights and certificate, input commitment and output.
@@ -136,7 +146,8 @@ Keep fetching external and defer individual items. A PTS1 proof
 has 28,168 bytes. It discloses the token and execution. There are
 no private columns or secret masks. This result covers only the
 specified public machine relation. Keep the integer forward-pass
-proof for S12. S10 covers the agent tools and measurements.
+proof for S12. S11 covers discovery, funding, pricing and use
+measurement. The local server has no deployed endpoint.
 
 The S8 gates ran on 2026-12-18 UTC with `/usr/bin/time -l`. The
 [validation record](VALIDATION.md#s8-checks-2026-12-18-utc) gives

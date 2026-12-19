@@ -175,7 +175,17 @@ static const Value *parameter(Machine *m, const Value *type, uint32_t level) {
 /* The kit printer can force a binder and conversion can inspect function
    arguments of an equality. Visit them with symbolic inputs as well.
    These wires belong to a temporary plan, never to a callable entry. */
+static int audit_result(Machine *m, const Value *t, const Value *v, uint32_t depth,
+                        int *law);
+
 static int audit(Machine *m, const Value *t, const Value *v, uint32_t depth) {
+  return audit_result(m,t,v,depth,NULL);
+}
+
+/* Follow only Pi codomains for the law count. A proof in a field,
+   an argument or the value of a type definition is data here. */
+static int audit_result(Machine *m, const Value *t, const Value *v, uint32_t depth,
+                        int *law) {
   const Value *x, *body;
   uint32_t i;
   if (!t || m->diag->set) return 0;
@@ -196,11 +206,13 @@ static int audit(Machine *m, const Value *t, const Value *v, uint32_t depth) {
     } else {
       v = pack ? v->args[1] : NULL;
     }
-    return audit(m, body, v, depth + 1);
+    return audit_result(m, body, v, depth + 1, t->kind == VAL_PI ? law : NULL);
   }
-  if (val_is(t, OP_EQ))
+  if (val_is(t, OP_EQ)) {
+    if (law) *law = 1;
     return audit(m, t->args[0], t->args[1], depth + 1)
         && audit(m, t->args[0], t->args[2], depth + 1);
+  }
   if (val_is(t, OP_PROD))
     return audit(m, t->args[0], val_is(v, OP_PAIR) ? v->args[0] : NULL, depth + 1)
         && audit(m, t->args[1], val_is(v, OP_PAIR) ? v->args[1] : NULL, depth + 1);
@@ -253,7 +265,10 @@ static int prepare(Machine *m, DefInfo *d, char *buf) {
     d->normal = arena_strndup(m->arena, buf, strlen(buf));
     if (!d->normal) return diag_fail(m->diag, "OOM", d->name, "no space for the checked normal form");
     m->planning = p;
-    return audit(m, t, v, 0);
+    int law = 0;
+    if (!audit_result(m, t, v, 0, &law) || m->diag->set) return 0;
+    if (law) m->laws_discharged++;
+    return 1;
   }
   m->planning = p;
   while (t && t->kind == VAL_PI) {

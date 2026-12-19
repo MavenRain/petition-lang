@@ -1,11 +1,13 @@
 #include "front/front.h"
 #include "kernel/kernel.h"
 
-static int load_one(Arena *arena, const char *source, Origin origin, const char *text, size_t len, DeclList *out, Diag *diag) {
+static int load_one(Arena *arena, const char *source, Origin origin, const char *text,
+                    size_t len, DeclList *out, TokenList *tokens, Diag *diag) {
   TokenList toks;
   size_t first = out->count, i;
   if (!lex_source(arena, source, text, len, &toks, diag)) return 0;
   if (!parse_source(arena, source, origin, &toks, out, diag)) return 0;
+  if (tokens) *tokens = toks;
   /* The first declaration selects the profile. Quoted bytes have
      no token in the kit or its embedded domain. The lexer and the
      parser run first, so their refusals come before this one. */
@@ -26,11 +28,16 @@ static int load_one(Arena *arena, const char *source, Origin origin, const char 
 }
 
 int front_load(Arena *arena, const char *source, const char *text, size_t len, DeclList *out, Diag *diag) {
+  return front_tokens(arena, source, text, len, out, NULL, diag);
+}
+
+int front_tokens(Arena *arena, const char *source, const char *text, size_t len,
+                 DeclList *out, TokenList *tokens, Diag *diag) {
   out->items = NULL;
   out->count = 0;
   out->cap = 0;
   if (len > SOURCE_MAX_BYTES || domain_source_len > SOURCE_MAX_BYTES)
     return diag_fail(diag, "IO_SIZE", NULL, "each input must fit in %zu bytes", SOURCE_MAX_BYTES);
-  return load_one(arena, "domain/domain.lang", ORIGIN_DOMAIN, (const char *)domain_source, domain_source_len, out, diag)
-      && load_one(arena, source, ORIGIN_PROGRAM, text, len, out, diag);
+  return load_one(arena, "domain/domain.lang", ORIGIN_DOMAIN, (const char *)domain_source, domain_source_len, out, NULL, diag)
+      && load_one(arena, source, ORIGIN_PROGRAM, text, len, out, tokens, diag);
 }

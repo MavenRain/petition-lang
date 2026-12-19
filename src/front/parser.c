@@ -469,20 +469,20 @@ int parse_source(Arena *arena, const char *source, Origin origin, const TokenLis
     .source = source, .def = NULL, .origin = origin, .depth = 0,
   };
   Decl *items = list->items;
-  size_t count = list->count;
+  size_t first = list->count, count = first;
   size_t cap = list->cap;
   while (!at(&p, TOK_EOF)) {
-    if (count - list->count >= DECLARATIONS_PER_SOURCE) {
+    if (count - first >= DECLARATIONS_PER_SOURCE) {
       diag_fail(diag, "DECL_LIMIT", NULL, "a source can have at most %u declarations", DECLARATIONS_PER_SOURCE);
       diag_at(diag, cur(&p)->line, cur(&p)->col);
       return 0;
     }
     items = grow(&p, items, count, &cap, sizeof *items);
     if (items == NULL || !parse_decl(&p, &items[count])) return 0;
-    count++;
+    /* On a fault expose only the complete prefix for diagnostics. */
+    list->items = items;
+    list->count = ++count;
+    list->cap = cap;
   }
-  list->items = items;
-  list->count = count;
-  list->cap = cap;
   return 1;
 }

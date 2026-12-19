@@ -13,5 +13,8 @@ extern const size_t domain_source_len;
 /* Parses the embedded domain file, then the program, into one list.
    Quoted slices borrow the input. Keep it until checking finishes. */
 int front_load(Arena *arena, const char *source, const char *text, size_t len, DeclList *out, Diag *diag);
+/* Keep the guest tokens when the caller needs the gaps between them. */
+int front_tokens(Arena *arena, const char *source, const char *text, size_t len,
+                 DeclList *out, TokenList *tokens, Diag *diag);
 
 #endif

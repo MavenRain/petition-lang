@@ -1,0 +1,6 @@
+-- The two names refer to one repository.
+def hub' : Codebase := codebase "https://github.com/Side-By/Book--One"
+def hub2 : Codebase := codebase "https://github.com/side-by/book--one"
+def sameHub : Path Codebase hub' hub2 := refl
+def moveBoth : PathP (fun i => Prod (Issues (at sameHub i)) (Pulls (at sameHub i))) (pair (issuesOf hub') (pullsOf hub')) (pair (issuesOf hub2) (pullsOf hub2)) := line (fun i => moveLink sameHub 0 i (pair (issuesOf hub') (pullsOf hub')))
+def readBoth : (r : Codebase) -> Path (Prod (Parsed (Issues r)) (Parsed (Pulls r))) (pair (parseIssues r (render (issuesOf r))) (parsePulls r (render (pullsOf r)))) (pair (ok (issuesOf r)) (ok (pullsOf r))) := fun x => refl
