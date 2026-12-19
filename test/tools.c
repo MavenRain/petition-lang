@@ -324,8 +324,10 @@ static void boundaries(void) {
 }
 
 #include "mcp_cli.h"
+#include "service_cli.h"
 
-int main(void) {
+int main(int argc, char **argv) {
+  if (argc != 1) return service_mode(argc,argv);
   REQUIRE(mkdtemp(tmp) != NULL);
   snprintf(input,sizeof input,"%s/before.lang",tmp);
   snprintf(formatted,sizeof formatted,"%s/after.lang",tmp);

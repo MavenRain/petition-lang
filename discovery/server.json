@@ -1,0 +1,61 @@
+{
+  "name": "io.github.MavenRain/petition-lang",
+  "description": "Check or format one petition-lang source string on local stdio.",
+  "version": "0.0.0-draft.1",
+  "packages": [
+    {
+      "registryType": "<registry-type>",
+      "identifier": "<package-id>",
+      "version": "<package-version>",
+      "transport": {"type": "stdio"},
+      "packageArguments": [{"type": "positional", "value": "mcp"}]
+    }
+  ],
+  "_meta": {
+    "io.modelcontextprotocol.registry/publisher-provided": {
+      "status": "draft",
+      "registered": false,
+      "ownerConfirmed": false,
+      "pending": ["namespace", "release", "registry type", "package ID", "package version"],
+      "local": {
+        "command": "build/langc",
+        "args": ["mcp"],
+        "free": true,
+        "protocolVersion": "2025-06-18",
+        "serverInfo": {"name": "petition-lang", "version": "1"},
+        "tools": [
+          {
+            "name": "check",
+            "description": "Check source. Return the petition-check-v1 report as text.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "description": "A petition-lang guest of at most 1048576 UTF-8 bytes."
+                }
+              },
+              "required": ["source"],
+              "additionalProperties": false
+            }
+          },
+          {
+            "name": "fmt",
+            "description": "Return canonical source or a petition-check-v1 refusal.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "description": "A petition-lang guest of at most 1048576 UTF-8 bytes."
+                }
+              },
+              "required": ["source"],
+              "additionalProperties": false
+            }
+          }
+        ]
+      }
+    }
+  }
+}

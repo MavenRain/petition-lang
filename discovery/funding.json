@@ -1,0 +1,32 @@
+{
+  "schema": "petition-funding-draft-v1",
+  "project": "petition-lang",
+  "status": "draft",
+  "published": false,
+  "sponsorship": {
+    "platform": "GitHub Sponsors",
+    "account": "MavenRain",
+    "url": "https://github.com/sponsors/MavenRain",
+    "ownerConfirmed": false,
+    "paysForCalls": false
+  },
+  "free": ["CLI check", "CLI fmt", "MCP check", "MCP fmt"],
+  "perCall": {
+    "method": "POST",
+    "path": "/v1/check",
+    "unit": "One accepted source check with a complete 200 response",
+    "host": null,
+    "provider": null,
+    "finalPrice": null,
+    "range": {"currency": "USD", "minCents": 1, "maxCents": 20, "provisional": true},
+    "fixture": {
+      "provider": "local-test",
+      "simulated": true,
+      "decision": "required",
+      "currency": "USD",
+      "price": "0.05",
+      "cents": 5,
+      "id": null
+    }
+  }
+}

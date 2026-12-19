@@ -756,8 +756,10 @@ The confirmed readings have the following effects.
   Keep the 192-bit target for the broader analysis. Private
   inputs, masking for private columns and a security proof for
   the concrete system remain open. Keep S12 separate.
-- O6. Select a host, provider and final price in S11. Measure use
-  before expanding the service.
+- O6. The [S11 fixture](docs/SERVICE.md) selects a test provider
+  and a provisional price. Q10 defers hosting. The real provider,
+  final price and live use counts remain open. Measure use before
+  expanding the service.
 
 ## 10. Milestones
 
@@ -800,3 +802,7 @@ funding manifest and one paid endpoint. Defer hosting selection.
 Use a payment provider per call. Include the price in HTTP 402.
 USD 0.01 to 0.20 per use is provisional. Measure requests and
 completed paid uses before expanding the service.
+
+The [discovery files](discovery/llms.txt) are local drafts.
+[S11-local-v1](docs/VALIDATION.md#s11-local-v1) measures only
+the test provider. CLI and MCP calls remain free.

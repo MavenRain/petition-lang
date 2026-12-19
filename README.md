@@ -7,7 +7,12 @@ For a codebase `r`, `issuesOf r` returns a value of type `Issues r`.
 gives `err wrongRepo`. All checks use local bytes. A link gives no
 evidence of existence, access or service state.
 
-**S10** adds [source tools](docs/TOOLS.md) for both profiles.
+**S11** adds a [local price test](docs/SERVICE.md) and
+[discovery drafts](discovery/llms.txt). The fixture quotes USD 0.05
+in HTTP 402. It uses simulated payments only. The file commands
+and editor tools remain free.
+
+S10 adds [source tools](docs/TOOLS.md) for both profiles.
 The compiler formats checked source and reports counts and fix
 hints. Use the [five graded examples](SKILL.md) to start.
 
@@ -46,6 +51,8 @@ and [host probes](probe/CAPABILITY.md).
 | Format checked source | Run `build/langc fmt examples/lookup.lang`. Read the [canonical forms](docs/TOOLS.md#canonical-text). |
 | Check canonical bytes in a gate | Run `build/langc fmt --check examples/skill/discount.lang`. Expect exit 0 and no output. |
 | Connect a local editor | Start `build/langc mcp`. Use the [stdio handshake](docs/MCP.md#session) before calling a tool. |
+| Test the local price response | Run `make check-service`. See the [HTTP example](docs/SERVICE.md#one-request). |
+| Reproduce the use counts | Run `build/tools-test --measure` after the service check. See [S11-local-v1](docs/VALIDATION.md#s11-local-v1). |
 | Compare source token counts | See [three tasks](docs/TOKENS.md) in petition-lang, Python and Rust. |
 | Compute dependent transport | Run the [kernel example](test/kernel/computation.lang). |
 | Compute with a quotient and both observations | Run the [cell example](examples/cells.lang). |

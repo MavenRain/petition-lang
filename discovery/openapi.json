@@ -1,0 +1,226 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "petition-lang local check",
+    "version": "0.0.0-draft.1",
+    "description": "Draft. No host. Feed HTTP/1.1 frames to build/langc http --test-provider over stdio. All payments are simulations."
+  },
+  "x-local-only": true,
+  "paths": {
+    "/v1/check": {
+      "post": {
+        "operationId": "checkSource",
+        "summary": "Check one source after a simulated payment decision",
+        "description": "Send Host: localhost, Content-Type: application/json and a decimal Content-Length. Use CRLF and at most 4096 header bytes including the request line. This local subset accepts only these headers and the two below. One process keeps the used IDs. It has no durable storage.",
+        "x-provisional-price": {"currency": "USD", "cents": 5, "price": "0.05", "unit": "accepted check"},
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "One unused key per completed check. A retry after a refusal may reuse it.",
+            "schema": {"$ref": "#/components/schemas/Identifier"},
+            "example": "a"
+          },
+          {
+            "name": "X-Test-Payment",
+            "in": "header",
+            "required": false,
+            "description": "Omit to request a price. Only sim-01, sim-02 and sim-03 can pay. Never send credentials.",
+            "schema": {"$ref": "#/components/schemas/Identifier"},
+            "example": "sim-01"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/Source"},
+              "example": {"source": "def discount : Nat -> Nat -> Nat := fun price amount => natSub price amount\n"}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The provider accepted the test ID. The checker accepted the source.",
+            "content": {"application/json": {
+              "schema": {"$ref": "#/components/schemas/Accepted"},
+              "example": {
+                "payment": {"provider":"local-test","simulated":true,"decision":"captured","currency":"USD","price":"0.05","cents":5,"id":"sim-01"},
+                "result": {"schema":"petition-check-v1","ok":true,"profile":"kit","counts":{"parsed":1,"typed":1,"laws_discharged":0},"diagnostics":[]}
+              }
+            }}
+          },
+          "400": {
+            "description": "Malformed frame, key, test ID or source arguments.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Skipped"}}}
+          },
+          "402": {
+            "description": "The test payment is missing or declined. USD 0.05 per accepted check is provisional.",
+            "content": {"application/json": {
+              "schema": {"$ref": "#/components/schemas/Challenge"},
+              "example": {
+                "payment": {"provider":"local-test","simulated":true,"decision":"required","currency":"USD","price":"0.05","cents":5,"id":null},
+                "error": "payment_required"
+              }
+            }}
+          },
+          "404": {
+            "description": "Unknown path.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Skipped"}}}
+          },
+          "405": {
+            "description": "Use POST.",
+            "headers": {"Allow": {"schema": {"type": "string", "const": "POST"}}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Skipped"}}}
+          },
+          "409": {
+            "description": "The key or payment ID has already completed a check.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Repeated"}}}
+          },
+          "411": {
+            "description": "Missing Content-Length.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Skipped"}}}
+          },
+          "413": {
+            "description": "The body exceeds 2097152 bytes or the decoded source exceeds 1048576 bytes.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Skipped"}}}
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Skipped"}}}
+          },
+          "422": {
+            "description": "The checker refused the guest. The test provider released the authorization.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Refused"}}}
+          },
+          "431": {
+            "description": "The request headers exceed the local limit.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Skipped"}}}
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Identifier": {"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},
+      "Source": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source"],
+        "x-maxBytes": 2097152,
+        "properties": {
+          "source": {"type":"string","maxLength":1048576,"x-maxBytes":1048576,"description":"UTF-8 guest text. Count decoded bytes."}
+        }
+      },
+      "Payment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["provider","simulated","decision","currency","price","cents","id"],
+        "properties": {
+          "provider": {"type":"string","const":"local-test"},
+          "simulated": {"type":"boolean","const":true},
+          "decision": {"type":"string","enum":["skipped","required","declined","repeated","released","captured"]},
+          "currency": {"type":"string","const":"USD"},
+          "price": {"type":"string","const":"0.05"},
+          "cents": {"type":"integer","const":5},
+          "id": {"enum":[null,"sim-01","sim-02","sim-03","sim-deny","sim-low","sim-eur"]}
+        }
+      },
+      "Failure": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payment","error"],
+        "properties": {"payment":{"$ref":"#/components/schemas/Payment"},"error":{"type":"string"}}
+      },
+      "Skipped": {
+        "allOf": [
+          {"$ref":"#/components/schemas/Failure"},
+          {"properties":{
+            "payment":{"properties":{"decision":{"const":"skipped"},"id":{"type":"null"}}},
+            "error":{"enum":["bad_frame","bad_arguments","bad_key","bad_payment","key_required","route","method","length_required","body_too_large","source_too_large","media_type","headers_too_large"]}
+          }}
+        ]
+      },
+      "Challenge": {
+        "allOf": [
+          {"$ref":"#/components/schemas/Failure"},
+          {"oneOf":[
+            {"properties":{"payment":{"properties":{"decision":{"const":"required"},"id":{"type":"null"}}},"error":{"const":"payment_required"}}},
+            {"properties":{"payment":{"properties":{"decision":{"const":"declined"}}},"error":{"const":"payment_declined"}}}
+          ]}
+        ]
+      },
+      "Repeated": {
+        "allOf": [
+          {"$ref":"#/components/schemas/Failure"},
+          {"properties":{"payment":{"properties":{"decision":{"const":"repeated"}}},"error":{"const":"already_used"}}}
+        ]
+      },
+      "Count": {"type":"integer","minimum":0},
+      "Diagnostic": {
+        "type":"object",
+        "required":["code","def","line","col","message","hint"],
+        "properties":{
+          "code":{"type":"string"},
+          "def":{"type":["string","null"]},
+          "line":{"$ref":"#/components/schemas/Count"},
+          "col":{"$ref":"#/components/schemas/Count"},
+          "message":{"type":"string"},
+          "hint":{"type":"string"},
+          "domain":{"type":"object","required":["line","col"],"properties":{
+            "line":{"$ref":"#/components/schemas/Count"},
+            "col":{"$ref":"#/components/schemas/Count"}
+          }}
+        }
+      },
+      "Report": {
+        "type":"object",
+        "required":["schema","ok","profile","counts","diagnostics"],
+        "additionalProperties":false,
+        "properties":{
+          "schema":{"type":"string","const":"petition-check-v1"},
+          "ok":{"type":"boolean"},
+          "profile":{"enum":["kit","kernel",null]},
+          "counts":{"type":"object","additionalProperties":false,
+            "required":["parsed","typed","laws_discharged"],
+            "properties":{
+              "parsed":{"$ref":"#/components/schemas/Count"},
+              "typed":{"$ref":"#/components/schemas/Count"},
+              "laws_discharged":{"$ref":"#/components/schemas/Count"}
+            }
+          },
+          "diagnostics":{"type":"array","maxItems":1,"items":{"$ref":"#/components/schemas/Diagnostic"}}
+        }
+      },
+      "Checked": {
+        "type":"object",
+        "additionalProperties":false,
+        "required":["payment","result"],
+        "properties":{
+          "payment":{"$ref":"#/components/schemas/Payment"},
+          "result":{"$ref":"#/components/schemas/Report"}
+        }
+      },
+      "Accepted": {
+        "allOf":[
+          {"$ref":"#/components/schemas/Checked"},
+          {"properties":{
+            "payment":{"properties":{"decision":{"const":"captured"},"id":{"enum":["sim-01","sim-02","sim-03"]}}},
+            "result":{"properties":{"ok":{"const":true},"diagnostics":{"maxItems":0}}}
+          }}
+        ]
+      },
+      "Refused": {
+        "allOf":[
+          {"$ref":"#/components/schemas/Checked"},
+          {"properties":{
+            "payment":{"properties":{"decision":{"const":"released"},"id":{"enum":["sim-01","sim-02","sim-03"]}}},
+            "result":{"properties":{"ok":{"const":false},"diagnostics":{"minItems":1}}}
+          }}
+        ]
+      }
+    }
+  }
+}

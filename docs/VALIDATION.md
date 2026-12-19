@@ -1,5 +1,90 @@
 # Validation
 
+## S11 checks
+
+Run `make check-service` for the local [service](SERVICE.md),
+[registry draft](../discovery/server.json), [HTTP contract](../discovery/openapi.json),
+[llms.txt](../discovery/llms.txt) and [funding draft](../discovery/funding.json).
+The full gate runs both `check-tools` and `check-service`. Use
+the [four forced commands](#s10-checks-2026-12-19-utc) from the
+repository root. These are local observations on 2026-12-19 UTC.
+Other work ran on the same machine. Do not rank the builds by
+these times.
+
+| Build | Exit | Seconds elapsed | Maximum resident bytes |
+|---|---:|---:|---:|
+| TinyCC | 0 | 209.31 | 121,438,208 |
+| Clang | 0 | 205.59 | 51,380,224 |
+| Strict ASan and UBSan | 0 | 546.04 | 244,809,728 |
+| Default | 0 | 206.45 | 125,353,984 |
+
+Each build passed the existing 5,143 source tool checks and
+3,945 service checks. The service client ran 54 CLI commands
+and read 86 HTTP and four MCP replies. It checked the status,
+length, payment, report and counts. It tested both sides of
+the limits and replayed the [guide](SERVICE.md#one-request).
+The [draft checks](../test/discovery.h) compare both tool
+schemas and server details with live local stdio replies.
+They compare the draft prices and example responses with the
+local HTTP bytes. No public registry or provider took part.
+
+A separate client replayed the same sample through pipes on
+the strict build. It checked 26 incomplete prefixes and read
+all 13 replies before closing the input. The full responses
+and usage line matched the TinyCC run. Restarting cleared the
+record. An unwritable output gave exit 2 and no success record.
+
+The inventory result was 70 with nine instances. The kernel
+image was `point (fiber 18 2) 1`. All five overflow controls
+gave the expected refusal. The JSON counts were 17/17/14 for
+the kit laws, 5/5/3 for the indexed case and 5/3/1 for the
+refusal. The format check wrote no output.
+
+## S11-local-v1
+
+The [local client](../test/service_cli.h) sent 13 requests to
+`POST /v1/check` in one process. Three checks completed with
+simulated payment. The [counting rule](SERVICE.md#counting-rule)
+includes challenges and retries in requests. A successful reply
+requires a fresh key and a fresh test ID. All prices here are
+provisional. No real payment occurred.
+
+Run `make -B check-service TCC=tcc CC=clang` from the root.
+Then run `build/tools-test --measure`. The client reads the
+[discount](../examples/skill/discount.lang), the [indexed guest](../test/tools/indexed.lang)
+and the [refusal](../test/tools/refuse.lang) as bytes. SQLite
+quotes each source for JSON. The other input has only a path
+field. The server rejects it before authorization.
+
+| Call | Key | Test ID | Input | HTTP | Decision |
+|---:|---|---|---|---:|---|
+| 1 | a | None | Discount | 402 | Required |
+| 2 | a | sim-deny | Discount | 402 | Declined |
+| 3 | a | sim-low | Discount | 402 | Declined |
+| 4 | a | sim-eur | Discount | 402 | Declined |
+| 5 | a | sim-unknown | Discount | 402 | Declined |
+| 6 | a | sim-01 | Path | 400 | Skipped |
+| 7 | a | sim-01 | Discount | 200 | Captured |
+| 8 | a | sim-01 | Discount | 409 | Repeated |
+| 9 | a | sim-02 | Indexed | 409 | Repeated key |
+| 10 | b | sim-01 | Indexed | 409 | Repeated ID |
+| 11 | b | sim-02 | Refusal | 422 | Released |
+| 12 | b | sim-02 | Indexed | 200 | Captured |
+| 13 | c | sim-03 | Discount | 200 | Captured |
+
+The 402 replies quote USD 0.05. Each 200 includes an accepted
+`petition-check-v1` report. Call 11 retains one discharged law
+and reports `K_ENDPOINT` at 4:37. It leaves the payment available
+for call 12. The two discount completions have different keys
+and IDs. The test compares reports with independent file CLI calls.
+
+The request stream has 4,906 bytes. The response stream has
+4,040 bytes. A separate Errand read of the status lines, JSON
+payment decisions, report results and captured IDs agreed with
+the usage line. Do not add free CLI or MCP calls, boundary tests
+or repeated gate runs to this sample. Live requests and paid uses
+are unknown. This fixture gives no evidence of demand or revenue.
+
 ## S10 checks, 2026-12-19 UTC
 
 Run `make check-tools` for the [source tools](TOOLS.md) and the

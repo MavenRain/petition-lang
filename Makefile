@@ -24,10 +24,11 @@ STORE = src/store/store.c src/store/program.c src/store/codec.c src/store/db.c s
 STORE += src/store/target.c src/store/route.c $(GGUF) $(STARK)
 LIB = $(FRONT) $(KERNEL) $(TARGET) $(STORE)
 TOOLS = src/tools/buffer.c src/tools/check.c src/tools/format.c src/tools/wire.c src/tools/mcp.c
+TOOLS += src/tools/http.c src/tools/service.c
 SRC = src/main.c $(TOOLS) $(LIB)
 HEADERS = $(wildcard src/*.h src/front/*.h src/kernel/*.h src/store/*.h src/tools/*.h)
 
-.PHONY: build check check-clang check-store check-finite check-links check-lookup check-weights check-gguf check-stark-math check-stark clean check-tools
+.PHONY: build check check-clang check-store check-finite check-links check-lookup check-weights check-gguf check-stark-math check-stark clean check-tools check-service
 
 build: build/langc
 
@@ -44,11 +45,14 @@ build/langc: $(SRC) $(HEADERS) build/domain.c
 check-clang: build/domain.c
 	$(CC) $(CLANG_FLAGS) -DPETITION_STORE $(SRC) gen/embed.c build/domain.c test/s2.c test/contract.c test/s3.c test/transactions.c test/links.c test/lookup.c test/weights.c test/gguf.c test/gguf_base.c test/stark_math.c test/stark.c test/stark_reader.c test/stark_sampler.c test/tools.c
 
-build/tools-test: test/tools.c test/mcp_cli.h build/langc
+build/tools-test: test/tools.c test/mcp_cli.h test/service_cli.h test/discovery.h build/langc
 	$(HOST) $(CFLAGS) -o $@ test/tools.c -lsqlite3
 
 check-tools: check-clang build/tools-test
 	build/tools-test
+
+check-service: check-clang build/tools-test
+	build/tools-test --service
 
 build/s2-test: test/s2.c test/lookup_cli.h test/weight_cli.h test/weight_reader.h test/gguf_cli.h $(GGUF_TEST) build/langc test/stark_cli.h build/stark-reader
 	$(HOST) $(CFLAGS) -o $@ test/s2.c src/kernel/url.c $(LOOKUP) $(READER) src/gguf_unpack.c $(LOADER)
@@ -127,7 +131,7 @@ check-stark: check-clang check-stark-math build/stark-test build/s2-test
 	build/stark-test
 	build/s2-test --stark
 
-check: build/langc check-clang build/s2-test build/contract check-store build/links-test build/lookup-test build/weights-test build/gguf-test build/stark-math build/stark-test build/stark-sampler check-tools
+check: build/langc check-clang build/s2-test build/contract check-store build/links-test build/lookup-test build/weights-test build/gguf-test build/stark-math build/stark-test build/stark-sampler check-tools check-service
 	sh test/gate.sh
 	TCC="$(HOST)" node test/regressions.js
 	node test/printer-regressions.js

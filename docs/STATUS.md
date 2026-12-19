@@ -1,13 +1,19 @@
 # petition-lang status
 
-S10 adds local source tools for the kernel and the kit.
-All four [S10 gates](VALIDATION.md#s10-checks-2026-12-19-utc)
-passed on 2026-12-19 UTC. Each ran 5,143 source tool checks.
-The [specification](../SPEC.md) retains the four fixed choices,
-13 rulings and eight confirmed readings. S11 is next.
-The [plan](PLAN.md) runs through S12.
+S11 adds [local discovery drafts](../discovery/llms.txt) and
+[one price test](SERVICE.md). In the [sample](VALIDATION.md#s11-local-v1),
+three of 13 requests completed with simulated payment. See the
+[S11 checks](VALIDATION.md#s11-checks). The [specification](../SPEC.md)
+retains the four fixed choices, 13 rulings and eight confirmed
+readings. The [plan](PLAN.md) leaves the integer proof for S12.
 
 ## What works
+
+- The local HTTP command reads stdin and writes stdout. It has
+  one route, `POST /v1/check`. A 402 response gives the provisional
+  USD 0.05 price. The test provider consumes an ID and key only
+  after a complete 200 response. A new process clears the record.
+  The file commands and MCP tools remain free.
 
 - [Formatting](TOOLS.md) checks the input and output. The JSON
   check reports guest counts and a fix hint on failure. The
@@ -109,7 +115,9 @@ Use the [section 7 parameters](../SPEC.md#s1-choice-for-the-192-bit-analysis)
 for the bounded public proof. Its exact checks require all
 openings. Keep the 192-bit goal. The concrete quantum security
 of the system remains unproved.
-Defer hosting and use a payment provider per call in S11.
+Use a payment provider per call. Defer the host, real provider
+and final price. Confirm the registry name, package and funding
+recipient before any separate publication decision.
 
 ## Limits and next step
 
@@ -146,8 +154,9 @@ Keep fetching external and defer individual items. A PTS1 proof
 has 28,168 bytes. It discloses the token and execution. There are
 no private columns or secret masks. This result covers only the
 specified public machine relation. Keep the integer forward-pass
-proof for S12. S11 covers discovery, funding, pricing and use
-measurement. The local server has no deployed endpoint.
+proof for S12. No endpoint is deployed. Live requests and paid
+uses remain unmeasured. Do not infer demand or revenue from
+the local tests. Measure live use before expanding the service.
 
 The S8 gates ran on 2026-12-18 UTC with `/usr/bin/time -l`. The
 [validation record](VALIDATION.md#s8-checks-2026-12-18-utc) gives

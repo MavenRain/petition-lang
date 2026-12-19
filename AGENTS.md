@@ -32,6 +32,7 @@ See [PIN](PIN) and the [kit guide](docs/host/README.md).
 make check
 make check-store
 make check-tools
+make check-service
 build/langc check test/kernel/computation.lang
 build/langc eval test/kernel/computation.lang image
 build/langc check examples/inventory.lang
@@ -61,7 +62,7 @@ outside the tree. Do not build, import or run their contents.
 | S8 | GGUF writer for one or several transformers, reader check and original tensor preservation |
 | S9 | Machine trace STARK with FRI and TinyCC verifier |
 | S10 | [Source tools](docs/TOOLS.md), [MCP](docs/MCP.md), [skill](SKILL.md), [tasks](README.md#when-to-use-petition-lang) and [token counts](docs/TOKENS.md) |
-| S11 | Discovery, funding files, one paid endpoint and use measurement |
+| S11 | [Local price test](docs/SERVICE.md), [discovery drafts](discovery/llms.txt) and [use counts](docs/VALIDATION.md#s11-local-v1) |
 | S12 | Integer forward-pass STARK |
 
 See the [plan](docs/PLAN.md). [Sponsor MavenRain](https://github.com/sponsors/MavenRain).

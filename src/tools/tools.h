@@ -16,5 +16,6 @@ typedef struct {
 int guest_reply(Arena *arena, const char *path, const char *text, size_t len,
                 int format, Diag *diag, GuestReply *reply);
 int mcp_stdio(FILE *input, FILE *output);
+int http_test_stdio(FILE *in, FILE *out, FILE *usage);
 
 #endif

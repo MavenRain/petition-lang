@@ -80,6 +80,7 @@ static int usage(FILE *err) {
   fputs("       langc check --json PROG\n"
         "       langc fmt [--check] PROG\n"
         "       langc mcp\n"
+        "       langc http --test-provider\n"
         "       langc weights PROG TABLE [-o NEW]\n"
         "       langc certificate PROG TABLE WEIGHTS [-o NEW]\n"
         "       langc check-weights PROG TABLE WEIGHTS CERTIFICATE\n"
@@ -460,6 +461,9 @@ int main(int argc, char **argv) {
 #ifdef PETITION_STORE
   if (argc > 1 && !strcmp(argv[1], "mcp"))
     return argc == 2 ? mcp_stdio(stdin,stdout) : usage(stderr);
+  if (argc > 1 && !strcmp(argv[1], "http"))
+    return argc == 3 && !strcmp(argv[2], "--test-provider") ?
+      http_test_stdio(stdin,stdout,stderr) : usage(stderr);
   if (argc > 1 && !strcmp(argv[1], "--db"))
     return argc >= 4 ? store_main(argv[2], argc-3, argv+3) : usage(stderr);
 #endif

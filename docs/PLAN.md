@@ -133,6 +133,11 @@ Measure R9 on equivalent tasks. Report the tokenizer, inputs and counts
 for each language. For R10 measure requests and completed paid uses
 before expanding the service.
 
+The [S11 fixture](SERVICE.md) quotes a provisional USD 0.05.
+See the [local counts](VALIDATION.md#s11-local-v1) and the
+[discovery drafts](../discovery/llms.txt). Keep hosting, a
+real provider, final pricing and live measurement open.
+
 ## 10. Slices
 
 | Slice | Planned result |

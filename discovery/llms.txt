@@ -1,0 +1,16 @@
+# petition-lang
+
+> Check and format one source string locally. These files are drafts.
+> There is no public service or registry listing from this work.
+
+## Free tools
+
+- [Tools](../docs/TOOLS.md): Use `build/langc check --json FILE` or `build/langc fmt FILE`.
+- [MCP](../docs/MCP.md): Start `build/langc mcp` on stdio. Send only a source string to `check` or `fmt`.
+- [Registry draft](server.json): The owner and package details need confirmation.
+
+## Local payment test
+
+- [Local HTTP](../docs/SERVICE.md): Run `build/langc http --test-provider` on stdio. No socket opens.
+- [OpenAPI](openapi.json): POST /v1/check takes one source string. HTTP 402 quotes USD 0.05 per accepted check. All payments are simulated.
+- [Funding draft](funding.json): Sponsorship does not pay for checks. The price is provisional. The host, provider and final price are open.
