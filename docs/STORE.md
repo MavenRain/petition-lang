@@ -22,6 +22,9 @@ langc --db DB verify
 langc --db DB certify NAME [WEIGHTS CERTIFICATE]
 langc --db DB target NAME
 langc --db DB certificate NAME
+langc --db DB bind-gguf BASE ID NAME [ID NAME]...
+langc --db DB gguf BASE -o NEW ID NAME [ID NAME]...
+langc --db DB check-gguf BASE FILE ID NAME [ID NAME]...
 ```
 
 Use `add` for new declarations. Use `update` for replacements in
@@ -53,6 +56,11 @@ writes raw PTW bytes and `certificate` writes raw PTC bytes.
 Recheck both parts on either request. There is no target for
 the kit, a proof, a trace or a guest layer observation.
 
+For [GGUF](GGUF.md), first certify each selected slot. Register one
+to four IDs in increasing order with `bind-gguf`. Use the same
+IDs, current names and base to write or check a complete file.
+Never use a database or a SQLite side file as a destination.
+
 For example, use this sequence with a new file in `build`. It
 registers one test and one specification. The first edit succeeds.
 The second edit would overflow a public call. The compiler refuses
@@ -79,7 +87,7 @@ integers. A tag or a profile takes one byte. Concatenation has no
 padding. Use preorder, left before right.
 
 ```text
-record = 50 54 4e 02 | profile | U32(5) | U32(type length) | type | body
+record = 50 54 4e 02 | profile | U32(6) | U32(type length) | type | body
 profile = 01 (kit) or 02 (kernel)
 term =
   00 U32(index)             local, zero for the nearest binder
@@ -104,17 +112,18 @@ a JSON report, a slot number, a display name, a location or a binder
 spelling. On read, use fresh internal binders outside the lexer
 alphabet. A rename cannot capture a variable.
 
-The U32 after the profile selects checking rules 5. The SQL schema
-still has version 1. S3 and S4 used record version 1 with rules 1
+The U32 after the profile selects checking rules 6. The SQL schema
+has version 2. S3 and S4 used record version 1 with rules 1
 and 2. S5 added the byte tag in version 2 with rules 3. S6 used
-the same grammar with rules 4. S7 changes the checking rules and
-the meaning of a certificate link. Check the basis
+the same grammar with rules 4. S7 added the integer comparison
+and pair links with rules 5. S3 through S7 used schema 1. S8 adds
+indexed block conversion, route links and the file check. Check the basis
 before reading definitions. Check the version and rules of each
 decoded record. Apply both checks to both profiles. Use a fresh file
 and recheck the sources. Do not edit a version field or migrate an
 old record in place.
 
-Rules 5 retain the fixed domain, universe, planning and output checks.
+Rules 6 retain the fixed domain, universe, planning and output checks.
 They include the [finite rules](CELLS.md), reserved names, conversion
 of exact tables, execution substitution and work limits. Pin the
 exact embedded domain bytes in the file. Reject an incompatible
@@ -149,7 +158,7 @@ an action, and the raw positions of an equivalent action.
 
 ### Link records
 
-Rules 5 retain the [link judgments](LINKS.md), grammar, byte
+Rules 6 retain the [link judgments](LINKS.md), grammar, byte
 limits, ASCII case map, suffix table, parse error order and proof
 checks. Keep the fixed operation symbol and every argument. Record
 every index in the type and body. This
@@ -178,7 +187,7 @@ None of these links alone can select a target.
 
 ### Lookup records
 
-Rules 5 retain the [table and trace](LOOKUP.md) formats, limits,
+Rules 6 retain the [table and trace](LOOKUP.md) formats, limits,
 operation symbols, decoding, work charges and address proof context.
 The type of a table contains the resolved collection, N and B.
 The body of `tableOf` repeats the indices and stores the entire
@@ -202,7 +211,7 @@ after changing binders and after rename. In the [saved trace
 case](../test/store/lookup-vector.lang) only the last byte of a
 different row changes. The middle row still gives `00ff`. The
 stored trace now has the wrong snapshot label. Reject the edit
-and preserve all six relations. Neither an address law nor a trace
+and preserve all seven relations. Neither an address law nor a trace
 permits a weight target.
 
 ### Weight records
@@ -227,7 +236,7 @@ one. Check the exact link and all cases. Insert or replace the
 one row. Read it back and check it again. Require exactly one
 row change, including trigger effects. Roll back the transaction
 on any failure. The [tests](../test/weight_store.h) compare all
-six tables after failed edits and failed certificate writes.
+seven tables after failed edits and failed certificate writes.
 
 On either output request, check the whole context in a read
 transaction. Check the unique slot, current key, byte count and
@@ -237,8 +246,37 @@ then write stdout. An absent or opaque link yields `STORE_TARGET`.
 A malformed pair of the expected length can give a specific
 `W_` diagnostic at the table declaration.
 
+### Route records
+
+Keep the full table and route arguments of `GgufBlock`, the layer
+and ID of `storeBlock` and the block of `loadBlock`. Check the
+conversion and the changing family again on replay. This guest
+calculation cannot select an external file.
+
+For `bind-gguf`, acquire the writer. Resolve each name to a
+different slot. Check the whole context, the base and each current
+pair. Compute the [520-byte binding](GGUF.md) for each entry.
+Clear only the selected slots and insert the new rows. This permits
+an exchange of IDs. An ID of any other slot stays in use. Check
+the change counters and read back every row before commit.
+
+For a file command, repeat the context and pair checks in one read
+transaction. Look up each link by slot or ID. Require exactly one
+row that agrees on both, its current key and the entire binding.
+Compare the complete requested set with the reopened file. A valid
+subset cannot verify a larger file. Keep the candidate private
+until commit. Check it and the base again before publication.
+The read transaction fixes the store snapshot for this request.
+Repeat the check with current inputs after any change.
+
+The [route tests](../test/gguf_store.h) cover distinct slots with
+one key, rename, binder changes, transitive edits, stale links,
+collisions, failed writes and rollback. A link for a second slot
+can never replace a missing link for the first.
+
 ## Relations and changes
 
+- `basis` pins the checking rules and the domain bytes.
 - `objects` holds one binary record per key. `slots` points to
   current objects and records the profile, obligation and origin.
   Keep the input path and declaration position outside the record.
@@ -256,6 +294,10 @@ A malformed pair of the expected length can give a specific
   the checked table. Check the length before copying a payload.
   Delete old links before changing the key. A row alone proves
   nothing.
+- `routes` binds the slot and current key to an ID from 1 to 255
+  and a PTG1 BLOB. Both slot and ID are unique. A foreign key
+  requires the certificate slot. Deletion of that certificate
+  also removes its route. Check the exact pair on each use.
 
 For a content change, acquire the writer with BEGIN IMMEDIATE.
 Read and check the old context. Resolve the edit and compute new
@@ -267,7 +309,8 @@ for a caller with unchanged input text.
 Reuse a checked type only if its bytes, referenced slots and all
 referenced identities agree under the same rules. Check source
 binders for freshness before using a kernel type. Recheck an affected
-`TwistLaw`, finite comparison, structural link law or address law
+`TwistLaw`, finite comparison, structural link law, address law,
+layer law or block law
 as a whole.
 These checks need their full contexts. Check each changed body
 and the body of each reached caller again. Recheck safety for
@@ -299,7 +342,7 @@ procedure only.
 
 Use SQLite with strict tables, foreign keys and the 64-bit change
 counter. See the [tested version](../PIN). The file
-has application ID `0x50544e31` and user version 1. Commands use a file
+has application ID `0x50544e31` and user version 2. Commands use a file
 path. Use a new path for a new store. A failed first add can leave
 an empty file. It leaves no schema or definitions.
 

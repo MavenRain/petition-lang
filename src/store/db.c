@@ -4,7 +4,7 @@
 #define APPLICATION_ID 0x50544e31
 
 static const char schema[] =
-  "PRAGMA application_id=0x50544e31;PRAGMA user_version=1;"
+  "PRAGMA application_id=0x50544e31;PRAGMA user_version=2;"
   "CREATE TABLE basis(id INTEGER PRIMARY KEY CHECK(id=1),"
     "rules INTEGER NOT NULL, domain BLOB NOT NULL) STRICT;"
   "CREATE TABLE objects(hash TEXT PRIMARY KEY CHECK(length(hash)=64),"
@@ -23,6 +23,10 @@ static const char schema[] =
     "conversion INTEGER NOT NULL CHECK(conversion=1), PRIMARY KEY(caller,position)) STRICT;"
   "CREATE INDEX callers ON refs(callee,caller);"
   "CREATE TABLE certificates(slot INTEGER PRIMARY KEY, hash TEXT NOT NULL, token BLOB NOT NULL,"
+    "FOREIGN KEY(slot,hash) REFERENCES slots(id,hash)) STRICT;"
+  "CREATE TABLE routes(slot INTEGER PRIMARY KEY REFERENCES certificates(slot) ON DELETE CASCADE,"
+    "hash TEXT NOT NULL, id INTEGER NOT NULL UNIQUE CHECK(id BETWEEN 1 AND 255),"
+    "binding BLOB NOT NULL CHECK(length(binding)=520),"
     "FOREIGN KEY(slot,hash) REFERENCES slots(id,hash)) STRICT";
 
 int sql_error(Store *s) {
@@ -96,7 +100,7 @@ int open_schema(Store *s, int create) {
          sqlite3_bind_blob(q, 2, domain_source, (int)domain_source_len, SQLITE_STATIC) == SQLITE_OK &&
          sqlite3_step(q) == SQLITE_DONE;
     if (!complete(s, q, ok)) return 0;
-  } else if (id != APPLICATION_ID || v != 1) return version(s);
+  } else if (id != APPLICATION_ID || v != 2) return version(s);
   if (!prepare(s, &q, "SELECT rules,domain FROM basis WHERE id=1")) return 0;
   ok = sqlite3_step(q) == SQLITE_ROW && sqlite3_column_int64(q, 0) == RULES &&
        equal_blob(q, 1, domain_source, domain_source_len) && sqlite3_step(q) == SQLITE_DONE;

@@ -5,7 +5,7 @@
 
 static void record_key(const char *type, const char *ctor, const uint8_t *prior,
                        int indexed, const char *literal, uint8_t *key) {
-  uint8_t bytes[512] = {'P','T','N',2,2,0,0,0,5,0,0,0,0};
+  uint8_t bytes[512] = {'P','T','N',2,2,0,0,0,6,0,0,0,0};
   size_t n = 13;
   unsigned body;
   for (body = 0; body < 2; body++) {

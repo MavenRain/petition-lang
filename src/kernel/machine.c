@@ -1,9 +1,11 @@
 /* Finite observations of one issue snapshot. The index of a field
    contains the address, the whole table and the checked collection. */
 #include "kernel/links.h"
+#include "gguf_codec.h"
 
 static const struct { const char *name; unsigned width; } fields[] = {
-  {"IssueTable", LOOKUP_FRAME}, {"Address", 3}, {"Rom", ROM_WEIGHT_LIMIT}, {"Position", 1},
+  {"IssueTable", LOOKUP_FRAME}, {"Address", 3}, {"Rom", ROM_WEIGHT_LIMIT},
+  {"GgufBlock", ROM_WEIGHT_LIMIT}, {"Position", 1},
   {"Octet", 1}, {"Stop", 1}, {"Symbol", 2}, {"State", 4},
   {"Output", LOOKUP_BOUND+1}, {"Trace", TRACE_LIMIT}
 };
@@ -28,7 +30,8 @@ int lookup_reserved(const char *name) {
     "tableOf", "address", "position", "octet", "stopAt", "dataSymbol",
     "stopSymbol", "byteOf", "stopOf", "SELECT", "COUNT", "EMIT", "halted",
     "payload", "outputAt", "runTrace", "recordTrace", "readTrace",
-    "outputOf", "finalOf", "stepAt", "moveLookup", "romOf", "romTrace"
+    "outputOf", "finalOf", "stepAt", "moveLookup", "romOf", "romTrace",
+    "storeBlock", "loadBlock"
   };
   unsigned i;
   for (i = 0; i < sizeof names / sizeof *names; i++)
@@ -76,12 +79,22 @@ static Type *table_type(Kernel *k, Form f) {
   return t;
 }
 
+static Type *block_type(Kernel *k, Cell *table, const Term *site) {
+  unsigned r = literal(k,site,255);
+  Type *t;
+  if (!r) refuse(k,"K_BOUND","choose a route from 1 through 255");
+  t = indexed(k,Q_GGUF,table);
+  t->lookup.route = (uint8_t)r;
+  return t;
+}
+
 Type *lookup_type(Kernel *k, Form f) {
   int kind = field_number(f.name);
   Cell *index;
-  if (kind < 0 || f.count != (kind == Q_TABLE ? 3u : 1u))
+  if (kind < 0 || f.count != (kind == Q_TABLE ? 3u : kind == Q_GGUF ? 2u : 1u))
     refuse(k, "K_ARITY", "supply the exact lookup indices");
   if (kind == Q_TABLE) return table_type(k, f);
+  if (kind == Q_GGUF) return block_type(k,need(k,f.arg[0],Q_TABLE),f.arg[1]);
   index = need(k, f.arg[0], kind == Q_ADDRESS || kind == Q_ROM ? Q_TABLE : Q_ADDRESS);
   return indexed(k, (LookupKind)kind, index);
 }
@@ -101,7 +114,7 @@ int lookup_equal(Kernel *k, LookupKind kind, const LookupValue *a, const LookupV
   /* Conversion has checked the complete table index. The two
      coefficient observations partition the packed body. Equality
      in reverse order is equivalent to equality in stored order. */
-  case Q_ROM:
+  case Q_ROM: case Q_GGUF:
     if (a->rom == b->rom) return 1;
     charge(k,(unsigned)a->rom->size);
     return a->rom->size == b->rom->size &&
@@ -182,6 +195,28 @@ static Cell *rom_of(Kernel *k, Form f) {
   if (e != ROM_OK) refuse(k,rom_code(e),rom_cause(e));
   value.rom = result;
   return observation(k,Q_ROM,index,value);
+}
+
+static Cell *store_block(Kernel *k, Form f) {
+  Cell *m = need(k,f.arg[0],Q_ROM);
+  Type *type = block_type(k,m->type->left,f.arg[1]);
+  const LookupTable *t = m->type->left->link->lookup.table;
+  unsigned p = t->bound+1u, h = t->n*p;
+  LinkValue *v;
+  RomObservations *body;
+  RomError e;
+  charge(k,4096+64*h+h*((h+63)/64)+2*DENSE_GROUPS(t->n,p));
+  body = allocate(k,sizeof *body);
+  e = dense_observe(t,m->link->lookup.rom,body);
+  if (e != ROM_OK) refuse(k,rom_code(e),rom_cause(e));
+  v = allocate(k,sizeof *v);
+  v->lookup.rom = body;
+  return link_wrap(k,type,v);
+}
+
+static Cell *load_block(Kernel *k, Form f) {
+  Cell *b = need(k,f.arg[0],Q_GGUF);
+  return observation(k,Q_ROM,b->type->left,b->link->lookup);
 }
 
 static Cell *rom_trace(Kernel *k, Form f) {
@@ -413,6 +448,8 @@ Cell *lookup_term(Kernel *k, Form f) {
   if (is(f, "tableOf", 4)) return table_literal(k, f);
   if (is(f, "address", 2)) return token_address(k, f);
   if (is(f, "romOf", 1)) return rom_of(k, f);
+  if (is(f, "storeBlock", 2)) return store_block(k,f);
+  if (is(f, "loadBlock", 1)) return load_block(k,f);
   if (is(f, "romTrace", 2)) return rom_trace(k, f);
   if (!strcmp(f.name, "SELECT") && f.count != 1) require_ok(k, LK_INPUT);
   if (is(f, "SELECT", 1) || is(f, "halted", 1)) return endpoint_state(k, f);

@@ -1,0 +1,26 @@
+-- The host resolves the key and checks the weight certificate.
+-- These paths state the machine relation at every checked address.
+def runRepo : Codebase := codebase "https://github.com/Acme/Shop"
+def runCollection : Issues runRepo := issuesOf runRepo
+def runTable : IssueTable runCollection 3 4 :=
+  tableOf runCollection 3 4 "PIT1/1/1|https://github.com/acme/shop/issues|030401010002010200ffffff04007f80ff"
+def runBlock : Rom runTable := romOf runTable
+def execution : (a : Address runTable) ->
+  Path (Prod (Trace a) (Prod (Trace a) (Prod (Output a) (Prod (State a)
+          (Prod (Position a) (Prod (Symbol a) (State a)))))))
+    (pair (runTrace a) (pair (romTrace runBlock a)
+      (pair (outputOf (runTrace a)) (pair (finalOf (runTrace a))
+        (pair (COUNT (SELECT a)) (stepAt (runTrace a) (position a 0)))))))
+    (pair (recordTrace a) (pair (recordTrace a)
+      (pair (outputOf (recordTrace a)) (pair (halted a)
+        (pair (position a 0) (EMIT (SELECT a)))))))
+  := fun selected => refl
+def binaryInput : Address runTable := address runTable 513
+def traceBytes : Trace binaryInput := runTrace binaryInput
+def feedbackLaw : Path
+  (Prod (State binaryInput) (Prod (Symbol binaryInput) (Prod (Stop binaryInput) (Output binaryInput))))
+  (pair (second (stepAt traceBytes (position binaryInput 0)))
+    (pair (first (stepAt traceBytes (position binaryInput 1)))
+      (pair (stopOf (first (stepAt traceBytes (position binaryInput 2)))) (outputOf traceBytes))))
+  (pair (second (EMIT (SELECT binaryInput)))
+    (pair (dataSymbol (octet binaryInput 255)) (pair (stopAt binaryInput) (payload binaryInput "00ff")))) := refl

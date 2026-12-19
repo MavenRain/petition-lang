@@ -142,7 +142,7 @@ int convert_type(Kernel *k, Type *a, Type *b) {
     if (a->link_kind != b->link_kind || a->bytes != b->bytes) return 0;
     if (a->link_kind == L_LOOKUP &&
         (a->lookup.kind != b->lookup.kind || a->lookup.rows != b->lookup.rows ||
-         a->lookup.bound != b->lookup.bound)) return 0;
+         a->lookup.bound != b->lookup.bound || a->lookup.route != b->lookup.route)) return 0;
     if (a->first && !convert_type(k, a->first, b->first)) return 0;
     if (a->second && !convert_type(k, a->second, b->second)) return 0;
   }

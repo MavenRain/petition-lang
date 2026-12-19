@@ -56,17 +56,20 @@ static int make_pair(Store *s, Pair *b, int count, char **files) {
   return check_pair(s,b);
 }
 
-int source_target(Arena *arena, const DeclList *ds, const Machine *m, const char *entry,
-                  int count, char **files, const uint8_t **out, size_t *size, Diag *diag) {
+typedef struct { int count; char **files; } TargetFiles;
+
+/* A commitment needs only the resolved program. The other commands
+   use the same whole-file checks as check-weights. */
+static int resolve_pair(Arena *arena, const DeclList *ds, const Machine *m, const char *entry,
+                        const TargetFiles *input, Pair *b, Diag *diag) {
   Store s = {0};
-  Pair b = {0};
   int ok, line = 0, col = 0;
   s.arena = *arena;
   s.request = entry;
-  ok = sizes(&s,&b,m,entry) && source_key(&s,ds,entry,b.program.key);
-  if (ok) {
+  ok = sizes(&s,b,m,entry) && source_key(&s,ds,entry,b->program.key);
+  if (ok && input) {
     s.focus = name_slot(&s,entry);
-    ok = make_pair(&s,&b,count,files);
+    ok = make_pair(&s,b,input->count,input->files);
   }
   *arena = s.arena;
   if (!ok) {
@@ -75,8 +78,31 @@ int source_target(Arena *arena, const DeclList *ds, const Machine *m, const char
     if (line && !diag->line) diag_at(diag,line,col);
     return !strcmp(diag->code,"IO") ? 2 : 1;
   }
+  return 0;
+}
+
+int source_target(Arena *arena, const DeclList *ds, const Machine *m, const char *entry,
+                  int count, char **files, const uint8_t **out, size_t *size, Diag *diag) {
+  Pair b = {0};
+  TargetFiles input = {count,files};
+  int status = resolve_pair(arena,ds,m,entry,&input,&b,diag);
+  if (status) return status;
   *out = b.bytes + (count ? b.nw : 0);
   *size = count ? b.nc : b.nw;
+  return 0;
+}
+
+int source_stark(Arena *arena, const DeclList *ds, const Machine *m, const char *entry,
+                 char **files, StarkTarget *out, Diag *diag) {
+  Pair b = {0};
+  TargetFiles input = {2,files};
+  int status = resolve_pair(arena,ds,m,entry,files ? &input : NULL,&b,diag);
+  if (status) return status;
+  out->program = b.program;
+  out->weights = b.bytes;
+  out->certificate = files ? b.bytes+b.nw : NULL;
+  out->nw = files ? b.nw : 0;
+  out->nc = files ? b.nc : 0;
   return 0;
 }
 
@@ -119,6 +145,20 @@ static int read_link(Store *s, Pair *b, const Slot *a) {
   if (!ok && (rc == SQLITE_ROW || rc == SQLITE_DONE))
     fault(s,"STORE_TARGET","supply a complete certificate for the current entry");
   return complete(s,q,ok) && check_pair(s,b);
+}
+
+/* A route must read this particular slot's complete certificate.
+   Never look up a link by digest alone. */
+int linked_pair(Store *s, GgufRoute *route) {
+  Pair b = {0};
+  b.program = route->program;
+  if (!success(s,rom_sizes(b.program.table,&b.nw,&b.nc)) ||
+      !read_link(s,&b,&s->slots[route->slot])) return 0;
+  route->weights.data = b.bytes;
+  route->weights.size = b.nw;
+  route->certificate.data = b.bytes+b.nw;
+  route->certificate.size = b.nc;
+  return 1;
 }
 
 int target_command(Store *s, int count, char **args) {

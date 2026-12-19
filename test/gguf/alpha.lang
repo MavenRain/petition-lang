@@ -1,0 +1,8 @@
+def allPacked : (letter : Address pickup) ->
+  Path (Prod (Trace letter) (Prod (Output letter) (Prod (State letter) (Prod (Position letter) (Prod (Symbol letter) (State letter))))))
+    (pair (romTrace loaded letter) (pair (outputOf (romTrace loaded letter))
+      (pair (finalOf (romTrace loaded letter))
+        (pair (COUNT (SELECT letter)) (stepAt (romTrace loaded letter) (position letter 0))))))
+    (pair (recordTrace letter) (pair (outputOf (recordTrace letter))
+      (pair (halted letter) (pair (position letter 0) (EMIT (SELECT letter))))))
+  := fun chosen => refl

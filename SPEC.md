@@ -89,7 +89,9 @@ An unknown bound is a refusal. The kit has no weight backend.
 S6 checks the [machine bounds](docs/LOOKUP.md#bounds-and-refusals).
 For S7 require the [integer bounds](docs/WEIGHTS.md#bounds) for
 generation, reading and every reachable prediction. Check the
-stored coefficients before release.
+stored coefficients before release. For S8 apply the
+[container bounds](docs/GGUF.md#bounds-and-release) as well.
+Check the actual stored coefficients after conversion.
 
 ## 3. Type formers and kernel
 
@@ -478,7 +480,7 @@ regions from these decisions. Compare with the S6 direct scan at
 each address. Neither a digest nor a saved trace supplies a step.
 This local check issues no claim about inference or security.
 
-### Later insertion
+### S8 insertion
 
 For insertion, open the selected base read-only. Use a new output file.
 Preserve its metadata and every original tensor. Add tensors and
@@ -493,6 +495,25 @@ tensor by name, shape, storage type, payload length and byte hash.
 Check the added weights and route for each entry. Refuse a mismatch.
 Never replace the input file. A standalone fixture can test the
 writer but cannot discharge preservation or routing for a base model.
+
+Use [insertion profile 1](docs/GGUF.md). Accept only its bounded
+little-endian GGUF version 3 subset. Use one through four explicit
+routes. Resolve a name to a distinct checked table slot on each
+route. Require the exact key, slot, route number, base, PTW, PTC
+and ordered tensor set. A route mismatch gives `G_ROUTE` at the
+first file field that does not agree with the request
+([request rules](docs/GGUF.md#scope-and-requests)).
+Use dense signed I8 at scale 1. Set each
+omitted coefficient to zero. Check each such zero on input.
+Derive the layer from the stored bytes. Check all predictions and
+the complete traces again. Require exact byte preservation of the
+original metadata, tensor records and relative data section.
+Publish only the reopened and checked file at a new name.
+
+Use the [indexed block judgment](docs/GGUF.md#indexed-block)
+for lossless storage in the guest. Its introduction and elimination
+check the coefficient relation at an exact table and route.
+Keep program resolution and file access in the host.
 
 ### Execution proof
 
@@ -550,6 +571,23 @@ limits. Verify the masking and leakage model independently. Revise
 the parameters if the proof falls short. Never lower the target to
 make the estimate pass.
 
+### S9 full openings
+
+Use [PTS version 1](docs/STARK.md) for one S6 execution. Check
+the entire S7 pair at the resolved program. Require a unique
+match for the expected input commitment and exact output bytes.
+Use 64 trace slots, including padding, and 128 evaluation points.
+Check each row equation, degree and quotient. Check all nine
+ordered commitments and the six FRI folds to a constant. The
+proof is 28,168 bytes. Refuse noncanonical field encodings.
+
+The [bounded argument](docs/STARK.md#exact-check-and-limits)
+uses complete openings. Every challenge sequence must pass the
+exact checks. The [public disclosure](docs/STARK.md#disclosure-and-reuse)
+includes the token and trace. Keep the 192-bit target. No claim
+about a private input, concrete quantum security or an integer
+forward pass follows from this profile.
+
 ## 8. Host, store and updates
 
 TinyCC is the host. [PIN](PIN) lists the tested tool versions. See the
@@ -589,9 +627,10 @@ The S1 experiment checks one rollback and a read-only reopen.
 
 ### Storage profile
 
-Use [record version 2 and checking rules 5](docs/STORE.md#identity-version-2).
+Use [record version 2 and checking rules 6](docs/STORE.md#identity-version-2).
 S3 and S4 used record version 1 with rules 1 and 2 respectively.
 S5 and S6 used record version 2 with rules 3 and 4.
+S7 used record version 2 with rules 5. S8 uses schema 2.
 Reject earlier records and rules. Recheck source in a fresh file.
 Use SHA-256 on the complete binary type and body record. Use local
 indices for binders and content digests for globals. Keep a separate
@@ -633,6 +672,15 @@ resolved layer, table and address arguments of each obligation.
 Recheck all its cases when a dependency changes. A name change
 does not change the program. A certificate for a different key
 cannot justify a target even if the return bytes agree.
+
+Rules 6 keep the standalone profile and fix insertion profile 1,
+its kernel operations, conversion and release relation. Store the
+resolved arguments of each block judgment and each proof. Bind
+each stored route to a current slot and certificate. Revoke a
+superseded route with its certificate. Require a full replay and
+recheck before a release. Rebuild in a new file on version change.
+The `load` change check has a whole-second limit; see
+[GGUF.md](docs/GGUF.md).
 
 ## 9. Decisions and open items
 
@@ -700,9 +748,14 @@ The confirmed readings have the following effects.
 - O4. The S6 machine has at most 32 rows and 63 payload bytes
   per row. [S7](docs/WEIGHTS.md) checks the stored standalone
   weights against every allowed trace under integer profile 1.
-  Check GGUF routing and preservation on a base in S8.
-- O5. Check the section 7 research parameters, masking and soundness
-  against the 192-bit target. Keep the forward-pass proof separate.
+  [S8](docs/GGUF.md) adds bounded GGUF routing and preservation.
+  The evidence covers independent local test bases. A complete
+  directory, storage specification and read permission are still
+  needed to check the selected real base.
+- O5. The full-opening profile checks the public execution.
+  Keep the 192-bit target for the broader analysis. Private
+  inputs, masking for private columns and a security proof for
+  the concrete system remain open. Keep S12 separate.
 - O6. Select a host, provider and final price in S11. Measure use
   before expanding the service.
 

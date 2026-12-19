@@ -430,6 +430,6 @@ Trust the parser, finite kernel, bounds, S6 scan, C reader and
 integer operations, storage and hash implementation, SQLite,
 compiler and host I/O. The evidence covers these bounded local
 checks. It gives no authentication, general soundness, security,
-model execution or deployment result. Keep GGUF routing and
-preservation for S8, the machine proof for S9 and the integer
-forward-pass proof for S12.
+model execution or deployment result. The [GGUF checks](GGUF.md)
+and [machine proof](STARK.md) both recheck the target pair.
+Keep the integer forward-pass proof for S12.

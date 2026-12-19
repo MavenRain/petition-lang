@@ -20,8 +20,8 @@ static void lookup_edits(void) {
   unsigned i;
   fresh();
   RUN(NULL, "add", "test/store/lookup.lang", "contract", "agree", "snap", "test", "requireBytes");
-  value(db, "SELECT rules FROM basis", "5");
-  value(db, "SELECT count(*) FROM objects WHERE hex(substr(bytes,1,9))='50544E020200000005'", "11");
+  value(db, "SELECT rules FROM basis", "6");
+  value(db, "SELECT count(*) FROM objects WHERE hex(substr(bytes,1,9))='50544E020200000006'", "11");
   value(db, "SELECT count(*) FROM slots WHERE proof=1", "4");
   value(db, "SELECT count(*) FROM refs WHERE caller=7 AND callee=3 AND part='type' AND conversion=1", "1");
   value(db, "SELECT count(*) FROM refs WHERE caller=4 AND callee=3 AND conversion=1", "2");

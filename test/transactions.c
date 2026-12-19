@@ -110,7 +110,7 @@ static void sha_laws(void) {
 }
 
 static void snapshot(int save) {
-  static const char *tables[] = {"objects", "slots", "bindings", "refs", "certificates", "basis"};
+  static const char *tables[] = {"objects", "slots", "bindings", "refs", "certificates", "basis", "routes"};
   size_t i;
   char q[512];
   for (i = 0; i < sizeof tables / sizeof tables[0]; i++) {
@@ -216,7 +216,7 @@ static void transactions(char *exe) {
   value(db, "SELECT count(*) FROM bindings", "20");
   value(db, "SELECT count(*) FROM objects", "18");
   value(db, "SELECT hex(bytes) FROM objects WHERE hash=(" CURRENT ")",
-        "50544E0201000000050000000801000000034E6174030000000000000002");
+        "50544E0201000000060000000801000000034E6174030000000000000002");
   value(db, "SELECT count(*) FROM refs WHERE callee=1 AND caller=5 "
             "AND part='type' AND conversion=1", "4");
   value(db, "SELECT count(*) FROM refs WHERE caller=20 AND callee=10 "
@@ -552,8 +552,8 @@ static void observation_edits(void) {
   fresh();
   RUN(NULL, "add", "test/store/observations.lang", "test", "trip",
       "contract", "observations", "deck");
-  value(db, "SELECT rules FROM basis", "5");
-  value(db, "SELECT count(*) FROM objects WHERE hex(substr(bytes,1,9))='50544E020200000005'", "10");
+  value(db, "SELECT rules FROM basis", "6");
+  value(db, "SELECT count(*) FROM objects WHERE hex(substr(bytes,1,9))='50544E020200000006'", "10");
   value(db, "SELECT count(*) FROM refs WHERE caller=9 AND callee=5 AND part='type' AND conversion=1", "1");
   value(db, "SELECT count(*) FROM refs WHERE caller=9 AND callee=4 AND conversion=1", "2");
   value(db, "SELECT count(*) FROM slots WHERE proof=1", "3");
@@ -695,8 +695,8 @@ static void link_edits(void) {
   fresh();
   RUN(NULL, "add", "test/store/links.lang", "test", "linkPath",
       "contract", "trips", "tickets");
-  value(db, "SELECT rules FROM basis", "5");
-  value(db, "SELECT count(*) FROM objects WHERE hex(substr(bytes,1,9))='50544E020200000005'", "10");
+  value(db, "SELECT rules FROM basis", "6");
+  value(db, "SELECT count(*) FROM objects WHERE hex(substr(bytes,1,9))='50544E020200000006'", "10");
   value(db, "SELECT count(*) FROM slots WHERE proof=1", "4");
   value(db, "SELECT count(DISTINCT hash) FROM slots WHERE id IN (1,2)", "2");
   value(db, "SELECT count(*) FROM refs WHERE callee=1 AND part='type' AND conversion=1", "5");
@@ -763,12 +763,12 @@ static void link_edits(void) {
 }
 
 /* Use a matching digest for each variant. The decoder and the
-   kernel must still reject the record when the basis says rules 5. */
+   kernel must still reject the record when the basis says rules 6. */
 static void link_record_variants(void) {
   static const unsigned char input[] = "https://github.com/o/x";
   static const char hex[] = "0123456789abcdef";
   unsigned variant;
-  for (variant = 0; variant < 8; variant++) {
+  for (variant = 0; variant < 10; variant++) {
     unsigned char bytes[256], digest[32];
     char key[65];
     sqlite3_stmt *q;
@@ -783,7 +783,7 @@ static void link_record_variants(void) {
     check(n > 40 && n < (int)sizeof bytes, "short object");
     memcpy(bytes, sqlite3_column_blob(q, 0), (size_t)n);
     check(sqlite3_step(q) == SQLITE_DONE && sqlite3_finalize(q) == SQLITE_OK, "one object only");
-    check(bytes[3] == 2 && bytes[8] == 5 && bytes[n-27] == 10 &&
+    check(bytes[3] == 2 && bytes[8] == 6 && bytes[n-27] == 10 &&
           bytes[n-23] == 22 && !memcmp(bytes+n-22, input, 22), "literal format");
     if (variant == 0) bytes[3] = 1;
     if (variant == 1) bytes[8] = 2;
@@ -793,6 +793,8 @@ static void link_record_variants(void) {
     if (variant == 5) bytes[n-1] = '.';
     if (variant == 6) bytes[8] = 3;
     if (variant == 7) bytes[8] = 4;
+    if (variant == 8) bytes[8] = 5;
+    if (variant == 9) bytes[8] = 1;
     store_digest(bytes, (size_t)n, digest);
     for (i = 0; i < 32; i++) {
       key[i*2] = hex[digest[i] >> 4];
@@ -806,7 +808,7 @@ static void link_record_variants(void) {
     sql(db, "UPDATE slots SET hash=(SELECT hash FROM objects WHERE hash<>slots.hash)");
     sql(db, "DELETE FROM objects WHERE hash NOT IN (SELECT hash FROM slots)");
     value(db, CURRENT, key);
-    value(db, "SELECT rules FROM basis", "5");
+    value(db, "SELECT rules FROM basis", "6");
     RUN(variant == 5 ? "K_LINK" : "STORE_CORRUPT", "verify");
     value(db, CURRENT, key);
     close_test();
@@ -868,6 +870,7 @@ static void link_records(void) {
 
 #include "lookup_store.h"
 #include "weight_store.h"
+#include "gguf_store.h"
 
 int main(int argc, char **argv) {
   if (argc == 3 && !strcmp(argv[1], "--reader")) return read_client(argv[2]);
@@ -875,6 +878,11 @@ int main(int argc, char **argv) {
   snprintf(path, sizeof path, "%s/store.db", work);
   snprintf(source, sizeof source, "%s/edit.lang", work);
   printf("SQLite headers %s library %s\n", SQLITE_VERSION, sqlite3_libversion());
+  if (argc == 2 && !strcmp(argv[1], "--gguf")) {
+    route_records();
+    check(!rmdir(work), "cleanup");
+    return 0;
+  }
   if (argc == 2 && !strcmp(argv[1], "--weights")) {
     weight_records();
     check(!unlink(source) && !rmdir(work), "cleanup");
@@ -911,6 +919,7 @@ int main(int argc, char **argv) {
   link_records();
   lookup_records();
   weight_records();
+  route_records();
   check(!unlink(source) && !rmdir(work), "cleanup");
   return 0;
 }

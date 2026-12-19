@@ -148,6 +148,10 @@ static void lookup_display(Text *s, const Type *t, const LookupValue *v) {
     put(s, "rom 1 ");
     hex_display(s, t->left->link->lookup.table->label, 32);
     break;
+  case Q_GGUF:
+    put(s, "block %u ", (unsigned)t->lookup.route);
+    hex_display(s, t->left->link->lookup.table->label, 32);
+    break;
   case Q_POSITION: put(s, "position %u", (unsigned)v->position); break;
   case Q_OCTET: put(s, "octet %u", (unsigned)v->octet); break;
   case Q_STOP: put(s, "stop"); break;
@@ -379,6 +383,7 @@ static void show_type(Text *s, Type *t) {
       link_display(s, t->left->type, t->left->link);
       if (table_index) put(s, " %u %u", (unsigned)t->lookup.rows, (unsigned)t->lookup.bound);
       else put(s, ")");
+      if (t->lookup.kind == Q_GGUF) put(s, " %u", (unsigned)t->lookup.route);
       break;
     }
     put(s, "%s", link_name(t->link_kind));

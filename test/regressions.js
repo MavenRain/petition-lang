@@ -63,7 +63,8 @@ function domainCompiler(text) {
     'finite', 'cells', 'action', 'cases', 'url', 'links', 'linklaw', 'machine'].map(n => `src/kernel/${n}.c`);
   tcc(['-std=c99', '-Wall', '-Werror', '-Isrc', '-o', exe, 'src/main.c', ...front, ...kernel,
     'src/lookup.c', 'src/trace.c', 'src/store/hash.c',
-    'src/weights.c', 'src/rom_reader.c', 'src/layer.c', 'src/json.c', embedded]);
+    'src/weights.c', 'src/rom_reader.c', 'src/layer.c',
+    'src/gguf_pack.c', 'src/gguf_unpack.c', 'src/json.c', embedded]);
   return exe;
 }
 

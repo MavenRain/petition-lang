@@ -46,14 +46,15 @@ static int run(char *const args[]) {
   need(o && e && !posix_spawn_file_actions_init(&act), "spawn actions");
   need(!posix_spawn_file_actions_adddup2(&act, fileno(o), 1), "redirect stdout");
   need(!posix_spawn_file_actions_adddup2(&act, fileno(e), 2), "redirect stderr");
-  need(!posix_spawn(&child, CLI, &act, NULL, args, environ), "spawn");
+  need(!posix_spawn(&child, args[0], &act, NULL, args, environ), "spawn");
   posix_spawn_file_actions_destroy(&act);
   need(waitpid(child, &status, 0) == child && WIFEXITED(status), "child signal");
   n = read_all(o, out);
   m = read_all(e, err);
   output_size = n;
   need((!strcmp(args[1], "trace") || !strcmp(args[1], "weights") ||
-        !strcmp(args[1], "certificate") || n == strlen(out)) && m == strlen(err), "unexpected NUL");
+        !strcmp(args[1], "certificate") || !strcmp(args[1], "prove-trace") ||
+        n == strlen(out)) && m == strlen(err), "unexpected NUL");
   cases++;
   return WEXITSTATUS(status);
 }
@@ -468,14 +469,18 @@ static void links(void) {
 
 #include "lookup_cli.h"
 #include "weight_cli.h"
+#include "gguf_cli.h"
+#include "stark_cli.h"
 
 int main(int argc, char **argv) {
   int finite = argc == 2 && !strcmp(argv[1], "--finite");
   int only_links = argc == 2 && !strcmp(argv[1], "--links");
   int only_lookup = argc == 2 && !strcmp(argv[1], "--lookup");
   int only_weights = argc == 2 && !strcmp(argv[1], "--weights");
+  int only_gguf = argc == 2 && !strcmp(argv[1], "--gguf");
+  int only_stark = argc == 2 && !strcmp(argv[1], "--stark");
   baseline = argc == 2 && !strcmp(argv[1], "--baseline");
-  need(argc == 1 || baseline || finite || only_links || only_lookup || only_weights, "usage");
+  need(argc == 1 || baseline || finite || only_links || only_lookup || only_weights || only_gguf || only_stark, "usage");
   need(mkdtemp(tmp) != NULL, "test directory");
   snprintf(dst, sizeof dst, "%s/out.json", tmp);
   snprintf(src, sizeof src, "%s/output.lang", tmp);
@@ -494,6 +499,8 @@ int main(int argc, char **argv) {
   if (argc == 1 || only_links) links();
   if (argc == 1 || only_lookup) lookup_cli();
   if (argc == 1 || only_weights) weight_cli();
+  if (argc == 1 || only_gguf) gguf_cli();
+  if (argc == 1 || only_stark) stark_cli();
   need(!rmdir(tmp), "test directory removal");
   return failures != 0;
 }

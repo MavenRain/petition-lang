@@ -1,0 +1,2 @@
+def parcels : IssueTable parcelIssues 3 4 :=
+  tableOf parcelIssues 3 4 "PIT1/1/1|https://github.com/acme/shop/issues|030401010002010200ffffff04ff7f80ff"

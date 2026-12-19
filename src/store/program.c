@@ -226,15 +226,20 @@ static int edit_decl(Store *s, Profile p, const Decl *d, int add) {
 
 /* The file checker has checked the whole source. Use the store resolver
    and record bytes, including earlier keys, without opening a database. */
-int source_key(Store *s, const DeclList *ds, const char *entry, uint8_t key[32]) {
+int source_entries(Store *s, const DeclList *ds) {
   size_t i;
-  int id;
   if (!start_context(s)) return 0;
   for (i = s->prefix.count; i < ds->count; i++) {
     if (s->count == PROFILE_SLOTS)
       return fault(s,"DECL_LIMIT","a profile has at most 4096 declarations");
     if (!edit_decl(s,KERNEL,&ds->items[i],1) || !encode(s,&s->slots[s->count])) return 0;
   }
+  return 1;
+}
+
+int source_key(Store *s, const DeclList *ds, const char *entry, uint8_t key[32]) {
+  int id;
+  if (!source_entries(s,ds)) return 0;
   id = name_slot(s,entry);
   if (!id) return invalid(s);
   memcpy(key,s->slots[id].now.digest,32);

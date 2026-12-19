@@ -141,8 +141,8 @@ static void weight_records(void) {
   fresh();
   RUN(NULL, "add", "test/weights/laws.lang", "test", "byteLaw", "contract", "agrees", "block");
   check(strstr(out, "contracts=1 proofs=2 slots=8") != NULL, "layer checks");
-  value(db, "SELECT rules FROM basis", "5");
-  value(db, "SELECT count(*) FROM objects WHERE hex(substr(bytes,1,9))='50544E020200000005'", "8");
+  value(db, "SELECT rules FROM basis", "6");
+  value(db, "SELECT count(*) FROM objects WHERE hex(substr(bytes,1,9))='50544E020200000006'", "8");
   value(db, "SELECT count(*) FROM refs WHERE caller=4 AND callee=3 AND conversion=1", "2");
   value(db, "SELECT count(*) FROM refs WHERE caller=5 AND callee=4 AND part='type'", "4");
   value(db, "SELECT count(*) FROM refs WHERE caller=7 AND callee=4 AND part='body'", "1");

@@ -7,7 +7,12 @@ For a codebase `r`, `issuesOf r` returns a value of type `Issues r`.
 gives `err wrongRepo`. All checks use local bytes. A link gives no
 evidence of existence, access or service state.
 
-**S7** compiles a [bounded issue snapshot](docs/LOOKUP.md) at that
+**S9** proves one [machine execution](docs/STARK.md) on a checked
+table. The TinyCC verifier checks all openings, the exact output,
+and the final stop. Use public inputs only. The proof discloses
+the selected token.
+
+S7 compiles a [bounded issue snapshot](docs/LOOKUP.md) at that
 collection into [one integer ROM layer](docs/WEIGHTS.md).
 The checker reads the stored weights, computes every prediction
 through stop and checks a separate certificate. It uses only
@@ -19,11 +24,12 @@ one stop. The checker compares every trace with a separate reading
 of the table. It retains [codebases and collections](docs/LINKS.md),
 [finite cells](docs/CELLS.md), their duals and two monoid actions.
 It stores checked definitions in [one SQLite file](docs/STORE.md).
-Use a new file for record version 2 and checking rules 5.
+Use a new file for record version 2 and checking rules 6.
 It retains the [finite proof kernel](docs/KERNEL.md) and
 [checks before execution](docs/SAFETY.md) for the TinyCC inventory kit.
 The two profiles are separate. The compiler refuses the original
-overflow examples. GGUF output and execution proofs remain
+overflow examples. [GGUF insertion](docs/GGUF.md) has passed on
+local fixtures. The real base and integer forward-pass proof remain
 open. See the [specification](SPEC.md)
 and [host probes](probe/CAPABILITY.md).
 
@@ -39,6 +45,7 @@ and [host probes](probe/CAPABILITY.md).
 | Check a GitHub collection link | Run the [link example](examples/links.lang) and [laws](test/links/laws.lang). |
 | Check a local lookup trace | Run the [lookup example](examples/lookup.lang) below. |
 | Compile a table and check its certificate | Use the [standalone commands](#check-standalone-weights). |
+| Prove and verify a machine trace | Use the [proof commands](docs/STARK.md#commands) with a checked pair. |
 
 ## Try the sample
 

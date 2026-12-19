@@ -1,0 +1,10 @@
+def r : Codebase := codebase "https://github.com/a/x"
+def c : Issues r := issuesOf r
+def t : IssueTable c 1 1 := tableOf c 1 1 "PIT1/1/1|https://github.com/a/x/issues|010101010100"
+def other : IssueTable c 1 1 := tableOf c 1 1 "PIT1/1/1|https://github.com/a/x/issues|0101010101ff"
+def block : GgufBlock t 1 := storeBlock (romOf t) 1
+def bad : (a : Address t) ->
+  Path (Prod (Trace a) (Output a))
+    (pair (romTrace (loadBlock block) a) (outputOf (romTrace (loadBlock block) a)))
+    (pair (recordTrace a) (payload a "ff"))
+  := fun key => refl

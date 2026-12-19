@@ -1,0 +1,35 @@
+-- The first two slots have one key. The third refers to the first.
+def parcelRoot : Codebase := codebase "https://github.com/Acme/Shop"
+def parcelIssues : Issues parcelRoot := issuesOf parcelRoot
+def parcels : IssueTable parcelIssues 3 4 :=
+  tableOf parcelIssues 3 4 "PIT1/1/1|https://github.com/acme/shop/issues|030401010002010200ffffff04007f80ff"
+def twin : IssueTable parcelIssues 3 4 :=
+  tableOf parcelIssues 3 4 "PIT1/1/1|https://github.com/acme/shop/issues|030401010002010200ffffff04007f80ff"
+def pickup : IssueTable parcelIssues 3 4 := parcels
+def depotRoot : Codebase := codebase "https://github.com/a/x"
+def depotIssues : Issues depotRoot := issuesOf depotRoot
+def depot : IssueTable depotIssues 1 0 :=
+  tableOf depotIssues 1 0 "PIT1/1/1|https://github.com/a/x/issues|0100ffff00"
+def original : Rom pickup := romOf pickup
+def packed : GgufBlock pickup 7 := storeBlock original 7
+def loaded : Rom pickup := loadBlock packed
+def loadLaw : Path (Rom pickup) loaded original := refl
+def storeLaw : Path (GgufBlock pickup 7) (storeBlock loaded 7) packed := refl
+def allPacked : (input : Address pickup) ->
+  Path (Prod (Trace input) (Prod (Output input) (Prod (State input) (Prod (Position input) (Prod (Symbol input) (State input))))))
+    (pair (romTrace loaded input) (pair (outputOf (romTrace loaded input))
+      (pair (finalOf (romTrace loaded input))
+        (pair (COUNT (SELECT input)) (stepAt (romTrace loaded input) (position input 0))))))
+    (pair (recordTrace input) (pair (outputOf (recordTrace input))
+      (pair (halted input) (pair (position input 0) (EMIT (SELECT input))))))
+  := fun selected => refl
+def packet : Address pickup := address pickup 513
+def selectedTrace : Trace packet := romTrace loaded packet
+def packetLaw : Path
+  (Prod (Octet packet) (Prod (Octet packet) (Prod (Stop packet) (Prod (Output packet) (State packet)))))
+  (pair (byteOf (first (stepAt selectedTrace (position packet 0))))
+    (pair (byteOf (first (stepAt selectedTrace (position packet 1))))
+      (pair (stopOf (first (stepAt selectedTrace (position packet 2))))
+        (pair (outputOf selectedTrace) (finalOf selectedTrace)))))
+  (pair (octet packet 0) (pair (octet packet 255)
+    (pair (stopAt packet) (pair (payload packet "00ff") (halted packet))))) := refl

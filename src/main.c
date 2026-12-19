@@ -10,6 +10,7 @@
 #ifdef PETITION_STORE
 #include <fcntl.h>
 #include <unistd.h>
+#include "gguf.h"
 #include "store/store.h"
 #include "store/target.h"
 #endif
@@ -24,6 +25,11 @@ typedef enum {
   CMD_WEIGHTS,
   CMD_CERTIFICATE,
   CMD_CHECK_WEIGHTS,
+  CMD_TRACE_COMMIT,
+  CMD_PROVE_TRACE,
+  CMD_VERIFY_TRACE,
+  CMD_GGUF,
+  CMD_CHECK_GGUF,
 #endif
   CMD_TRACE,
   CMD_CHECK_TRACE
@@ -51,6 +57,11 @@ static const struct {
   {"weights", CMD_WEIGHTS},
   {"certificate", CMD_CERTIFICATE},
   {"check-weights", CMD_CHECK_WEIGHTS},
+  {"trace-commit", CMD_TRACE_COMMIT},
+  {"prove-trace", CMD_PROVE_TRACE},
+  {"verify-trace", CMD_VERIFY_TRACE},
+  {"gguf", CMD_GGUF},
+  {"check-gguf", CMD_CHECK_GGUF},
 #endif
 };
 
@@ -64,7 +75,13 @@ static int usage(FILE *err) {
   fputs("       langc weights PROG TABLE [-o NEW]\n"
         "       langc certificate PROG TABLE WEIGHTS [-o NEW]\n"
         "       langc check-weights PROG TABLE WEIGHTS CERTIFICATE\n"
-        "       langc --db FILE add|update|rename|query|verify|certify|target|certificate [ARGS...]\n", err);
+        "       langc trace-commit PROG TABLE TOKEN\n"
+        "       langc prove-trace PROG TABLE TOKEN PTW PTC [-o NEW]\n"
+        "       langc verify-trace PROG TABLE COMMITMENT OUTPUTHEX PTW PTC PROOF\n"
+        "       langc gguf PROG BASE -o NEW ID TABLE PTW PTC [...]\n"
+        "       langc check-gguf PROG BASE FILE ID TABLE PTW PTC [...]\n"
+        "       langc --db FILE add|update|rename|query|verify|certify|target|certificate [ARGS...]\n"
+        "       langc --db FILE bind-gguf|gguf|check-gguf BASE [OUTPUT] ID TABLE [...]\n", err);
 #endif
   return 2;
 }
@@ -107,6 +124,24 @@ static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
     case CMD_BUILD:
       return parse_build_options(argc, argv, opt, diag);
 #ifdef PETITION_STORE
+    case CMD_TRACE_COMMIT:
+    case CMD_PROVE_TRACE:
+    case CMD_VERIFY_TRACE: {
+      int n = opt->command == CMD_TRACE_COMMIT ? 1 : opt->command == CMD_PROVE_TRACE ? 3 : 5;
+      if (opt->command == CMD_PROVE_TRACE && argc == 9 && !strcmp(argv[7],"-o"))
+        opt->out_path = argv[8];
+      else if (argc != 4+n)
+        return diag_fail(diag,"USAGE",NULL,"supply the exact execution arguments");
+      opt->entry = argv[3];
+      opt->args = argv+4;
+      opt->arg_count = n;
+      return 1;
+    }
+    case CMD_GGUF:
+    case CMD_CHECK_GGUF:
+      opt->args = argv+3;
+      opt->arg_count = argc-3;
+      return 1;
     case CMD_WEIGHTS:
     case CMD_CERTIFICATE:
     case CMD_CHECK_WEIGHTS: {
@@ -229,11 +264,103 @@ static int publish(const char *path, const uint8_t *p, size_t size, Diag *diag) 
   }
   return 1;
 }
+
+static int execution_error(const Options *opt, const Machine *m, Diag *diag, StarkError e) {
+  int line = 0, col = 0;
+  diag_fail(diag,stark_code(e),opt->entry,"%s",stark_cause(e));
+  kernel_table(m,opt->entry,&line,&col);
+  if (line) diag_at(diag,line,col);
+  return 1;
+}
+
+static int digest_output(const StarkDigest *digest, Diag *diag) {
+  static const char hex[] = "0123456789abcdef";
+  char text[2*STARK_DIGEST+1];
+  unsigned i;
+  for (i = 0; i < STARK_DIGEST; i++) {
+    text[2*i] = hex[digest->bytes[i]>>4];
+    text[2*i+1] = hex[digest->bytes[i]&15];
+  }
+  text[2*STARK_DIGEST] = '\n';
+  return write_output(NULL,text,sizeof text,diag) ? 0 : 2;
+}
+
+static int verify_execution(const Options *opt, const Machine *m, const StarkTarget *target,
+                            Diag *diag) {
+  StarkClaim claim = {0};
+  const uint8_t *input = (const uint8_t *)opt->args[0];
+  const uint8_t *output = (const uint8_t *)opt->args[1];
+  const char *path = opt->args[4];
+  uint8_t bytes[STARK_SIZE+1];
+  size_t n = strlen(opt->args[1]);
+  FILE *f;
+  int error;
+  StarkError e;
+  if (strlen(opt->args[0]) != 2*STARK_DIGEST ||
+      !lookup_hex(input,2*STARK_DIGEST,claim.input.bytes,STARK_DIGEST))
+    return execution_error(opt,m,diag,SP_INPUT);
+  if (!lookup_hex(output,n,claim.output.bytes,LOOKUP_BOUND))
+    return execution_error(opt,m,diag,SP_OUTPUT);
+  claim.output.length = (uint8_t)(n/2);
+  if (!gguf_regular(path) || !(f = fopen(path,"rb"))) {
+    diag_fail(diag,"IO",opt->entry,"cannot open the proof file");
+    return 2;
+  }
+  n = fread(bytes,1,sizeof bytes,f);
+  error = ferror(f);
+  if (fclose(f) || error) {
+    diag_fail(diag,"IO",opt->entry,"cannot read the proof file");
+    return 2;
+  }
+  e = stark_verify(target,&claim,bytes,n);
+  if (e != SP_OK) return execution_error(opt,m,diag,e);
+  return write_output(NULL,"ok\n",3,diag) ? 0 : 2;
+}
+
+static int execution_command(const Options *opt, Arena *arena, const DeclList *ds,
+                             const Machine *m, Diag *diag) {
+  int checking = opt->command == CMD_VERIFY_TRACE;
+  char **files = opt->command == CMD_TRACE_COMMIT ? NULL : opt->args+1+checking;
+  StarkTarget target;
+  unsigned token;
+  int status;
+  StarkError e;
+  StarkProof proof;
+  if (files && (!gguf_regular(files[0]) || !gguf_regular(files[1]))) {
+    diag_fail(diag,"IO",opt->entry,"use regular weight and certificate files");
+    return 2;
+  }
+  status = source_stark(arena,ds,m,opt->entry,files,&target,diag);
+  if (status) return status;
+  if (checking) return verify_execution(opt,m,&target,diag);
+  if (!decimal_token(opt->args[0],&token)) return execution_error(opt,m,diag,SP_INPUT);
+  if (opt->command == CMD_TRACE_COMMIT) {
+    StarkDigest digest;
+    e = stark_input(&target.program,token,&digest);
+    if (e != SP_OK) return execution_error(opt,m,diag,e);
+    return digest_output(&digest,diag);
+  }
+  e = stark_prove(&target,token,&proof);
+  if (e != SP_OK) return execution_error(opt,m,diag,e);
+  return publish(opt->out_path,proof.bytes,sizeof proof.bytes,diag) ? 0 : 2;
+}
 #endif
 
 static int run(const Options *opt, Arena *arena, Diag *diag) {
   char *text = NULL;
   size_t len = 0;
+#ifdef PETITION_STORE
+  if ((opt->command == CMD_TRACE_COMMIT || opt->command == CMD_PROVE_TRACE ||
+       opt->command == CMD_VERIFY_TRACE) && !gguf_regular(opt->prog_path)) {
+    diag_fail(diag,"IO",NULL,"use a regular source file");
+    return 2;
+  }
+  if ((opt->command == CMD_GGUF || opt->command == CMD_CHECK_GGUF) &&
+      !gguf_regular(opt->prog_path)) {
+    diag_fail(diag,"G_IO",NULL,"use a regular source file");
+    return 2;
+  }
+#endif
   if (!read_source(arena, opt->prog_path, &text, &len, diag)) return 2;
   DeclList decls;
   if (!front_load(arena, opt->prog_path, text, len, &decls, diag)) return 1;
@@ -249,6 +376,17 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
     case CMD_CHECK_TRACE:
       return trace_command(opt, &machine, diag);
 #ifdef PETITION_STORE
+    case CMD_TRACE_COMMIT:
+    case CMD_PROVE_TRACE:
+    case CMD_VERIFY_TRACE:
+      return execution_command(opt,arena,&decls,&machine,diag);
+    case CMD_GGUF:
+    case CMD_CHECK_GGUF: {
+      int status = source_gguf(arena,&decls,&machine,opt->command == CMD_GGUF,
+                               opt->arg_count,opt->args,diag);
+      if (status || opt->command == CMD_GGUF) return status;
+      return write_output(NULL,"ok\n",3,diag) ? 0 : 2;
+    }
     case CMD_WEIGHTS:
     case CMD_CERTIFICATE:
     case CMD_CHECK_WEIGHTS: {

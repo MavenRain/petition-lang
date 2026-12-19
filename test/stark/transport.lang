@@ -1,0 +1,24 @@
+def src : Codebase := codebase "https://github.com/A/x"
+def dst : Codebase := codebase "https://github.com/a/X"
+def repoLine : Path Codebase src dst := refl
+def issueLine : PathP (fun i => Issues (at repoLine i)) (issuesOf src) (issuesOf dst) :=
+  line (fun j => moveLink repoLine 0 j (issuesOf src))
+def t : IssueTable (issuesOf src) 1 0 :=
+  tableOf (issuesOf src) 1 0 "PIT1/1/1|https://github.com/a/x/issues|0100ffff00"
+def u : IssueTable (issuesOf dst) 1 0 :=
+  tableOf (issuesOf dst) 1 0 "PIT1/1/1|https://github.com/a/x/issues|0100ffff00"
+def tables : PathP (fun i => IssueTable (at issueLine i) 1 0) t u :=
+  line (fun j => moveLookup issueLine 0 j t)
+def a : Address t := address t 65535
+def b : Address u := address u 65535
+def keys : PathP (fun i => Address (at tables i)) a b :=
+  line (fun j => moveLookup tables 0 j a)
+def emptyRun : PathP
+  (fun i => Prod (Trace (at keys i)) (Prod (Output (at keys i))
+    (Prod (Stop (at keys i)) (State (at keys i)))))
+  (pair (recordTrace a) (pair (payload a "") (pair (stopAt a) (halted a))))
+  (pair (romTrace (romOf u) b) (pair (payload b "") (pair (stopAt b) (halted b)))) :=
+  line (fun j => pair (runTrace (at keys j))
+    (pair (outputOf (runTrace (at keys j)))
+      (pair (stopOf (first (stepAt (runTrace (at keys j)) (position (at keys j) 0))))
+        (finalOf (runTrace (at keys j))))))

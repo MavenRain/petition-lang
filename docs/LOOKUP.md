@@ -346,5 +346,7 @@ arithmetic and publication code. Persistence also trusts the
 [store](STORE.md) and SQLite. This reasoning and the finite checks
 give no general soundness or security result. The separate
 [S7 checker](WEIGHTS.md) compares integer decisions with this
-scan and the entire trace. Neither check runs a model, constructs
-a cryptographic proof or deploys a service.
+scan and the entire trace. The [S9 proof](STARK.md) uses the
+seven-byte rows and extends padding to 64 slots. It binds the
+resolved key, table, machine, target, input and output. No model
+or service runs.

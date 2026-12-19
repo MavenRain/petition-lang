@@ -353,13 +353,25 @@ static void failed_link(void) {
   arena_release(&f.arena);
 }
 
+static void later_failure(void) {
+  Fixture f;
+  const char *doc = NULL;
+  size_t n = 0;
+  emit("def a : Address t := address t 257\n"
+       "def bad : Path (Position a) (COUNT (SELECT a)) (position a 1) := refl\n");
+  expect(!prepare(&f, (size_t)1 << 26) && f.diag.set && !strcmp(f.diag.code, "K_ENDPOINT"),
+         "later dependent failure");
+  expect(!f.m.checked && !kernel_table(&f.m, "t", NULL, NULL) &&
+         !json_document(&f.m, &doc, &n) && !doc && !n, "no table after refusal");
+  arena_release(&f.arena);
+}
+
 static void lookup_boundary(int longest) {
   Fixture f, limited;
   const LookupTable *t;
-  const char *doc = NULL;
   char owner[40], name[101];
   int line = 0, col = 0;
-  size_t n = 0, needed, base_size;
+  size_t needed, base_size, table_size;
   unsigned i, j, base_work;
   memset(owner, 'a', 39);
   memset(name, 'x', 100);
@@ -374,7 +386,9 @@ static void lookup_boundary(int longest) {
     emit("%04x3f", 257+i);
     for (j = 0; j < 63; j++) emit("%02x", (i*63+j)%256);
   }
-  emit("\"\ndef allRuns : (addr : Address t) ->\n"
+  emit("\"\n");
+  table_size = length;
+  emit("def allRuns : (addr : Address t) ->\n"
        " Path (Prod (Output addr) (Prod (State addr) (Trace addr)))\n"
        " (pair (outputOf (runTrace addr)) (pair (finalOf (runTrace addr)) (runTrace addr)))\n"
        " (pair (outputOf (recordTrace addr)) (pair (halted addr) (recordTrace addr)))\n"
@@ -421,15 +435,45 @@ static void lookup_boundary(int longest) {
   expect(prepare(&limited,needed) && limited.m.checked && limited.arena.used_bytes == needed,
          "exact arena for the full layer");
   arena_release(&limited.arena);
+  emit("def excess : GgufBlock t 1 := storeBlock layer 1\n");
+  expect(!prepare(&limited,(size_t)1 << 26) && limited.diag.set &&
+         !strcmp(limited.diag.code,"K_BOUND") && !limited.m.checked &&
+         !kernel_table(&limited.m,"t",NULL,NULL) && !limited.m.document,
+         "the two large bundles together exceed the work cap");
+  arena_release(&limited.arena);
   length = base_size;
   program[length] = 0;
-  emit("def a : Address t := address t 257\n"
-       "def bad : Path (Position a) (COUNT (SELECT a)) (position a 1) := refl\n");
-  expect(!prepare(&f, (size_t)1 << 26) && f.diag.set && !strcmp(f.diag.code, "K_ENDPOINT"),
-         "later dependent failure");
-  expect(!f.m.checked && !kernel_table(&f.m, "t", &line, &col) &&
-         !json_document(&f.m, &doc, &n) && !doc && !n, "no table after refusal");
+  later_failure();
+  length = table_size;
+  program[length] = 0;
+  emit("def layer : Rom t := romOf t\n"
+       "def stored : GgufBlock t 255 := storeBlock layer 255\n"
+       "def loaded : Rom t := loadBlock stored\n"
+       "def roundTrip : Path (Rom t) loaded layer := refl\n"
+       "def decisions : (addr : Address t) ->\n"
+       " Path (Prod (Trace addr) (Prod (Output addr) (Prod (State addr) (Prod (Symbol addr) (State addr)))))\n"
+       " (pair (romTrace loaded addr) (pair (outputOf (romTrace loaded addr))\n"
+       "   (pair (finalOf (romTrace loaded addr)) (stepAt (romTrace loaded addr) (position addr 63)))))\n"
+       " (pair (recordTrace addr) (pair (outputOf (recordTrace addr))\n"
+       "   (pair (halted addr) (pair (stopSymbol (stopAt addr)) (halted addr)))))\n"
+       " := fun chosen => refl\n");
+  accept(&f);
+  t = kernel_table(&f.m,"t",&line,&col);
+  expect(t && f.m.kernel_work >= 200704u+214728u && f.m.kernel_work <= 1000000u &&
+         !kernel_table(&f.m,"stored",NULL,NULL),"stored layer and every last decision");
+  needed = f.arena.used_bytes;
+  printf("S8 cost full32 frame=%zu work=%u report=%zu arena=%zu\n",
+         t->size,f.m.kernel_work,f.m.document_len,needed);
   arena_release(&f.arena);
+  expect(needed && !prepare(&limited,needed-1) && limited.diag.set &&
+         !strcmp(limited.diag.code,"OOM") && !limited.m.checked &&
+         !kernel_table(&limited.m,"t",NULL,NULL) && !limited.m.document,
+         "no converted layer with one byte too little");
+  arena_release(&limited.arena);
+  expect(prepare(&limited,needed) && limited.m.checked && limited.arena.used_bytes == needed,
+         "exact arena for the full stored layer and its proofs");
+  arena_release(&limited.arena);
+  later_failure();
 }
 
 static void costs(void) {
@@ -440,7 +484,8 @@ static void costs(void) {
     "test/links/boundaries.lang", "test/links/parse.lang", "test/links/substitution.lang",
     "examples/lookup.lang", "test/lookup/laws.lang", "test/lookup/transport.lang",
     "test/store/lookup.lang", "test/store/lookup-vector.lang",
-    "test/weights/laws.lang", "test/weights/transport.lang"
+    "test/weights/laws.lang", "test/weights/transport.lang",
+    "test/gguf/laws.lang", "test/gguf/transport.lang"
   };
   unsigned i;
   for (i = 0; i < sizeof paths / sizeof *paths; i++) {
@@ -455,7 +500,8 @@ static void costs(void) {
     if (!strcmp(paths[i], "test/links/laws.lang"))
       expect(f.m.kernel_work >= URL_PROOF_COST, "structural work included");
     printf("S%u cost %s work=%u report=%zu arena=%zu\n",
-           strstr(paths[i], "weights") ? 7u : strstr(paths[i], "lookup") ? 6u :
+           strstr(paths[i], "gguf") ? 8u : strstr(paths[i], "weights") ? 7u :
+           strstr(paths[i], "lookup") ? 6u :
            strstr(paths[i], "links") ? 5u : 4u, paths[i],
            f.m.kernel_work, f.m.document_len, f.arena.used_bytes);
     arena_release(&f.arena);

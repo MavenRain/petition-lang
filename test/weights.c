@@ -63,7 +63,7 @@ static void input(unsigned n, unsigned b, int full, int longest) {
 }
 
 static void header(const uint8_t *p, size_t size, int cert) {
-  MUST(!memcmp(p, cert ? "PTC\1\2\5\1\1" : "PTW\1\2\5\1\1", 8));
+  MUST(!memcmp(p, cert ? "PTC\1\2\6\1\1" : "PTW\1\2\6\1\1", 8));
   MUST(u32(p+8) == 0x01010101u);
   MUST(p[12] == table.n && p[13] == table.bound && p[14] == 1);
   MUST(p[15] == table.bound+1 && p[16] == table.bound+1 && p[17] == 13);

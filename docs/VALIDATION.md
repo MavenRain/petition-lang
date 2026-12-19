@@ -1,5 +1,80 @@
 # Validation
 
+## S9 checks
+
+Run `make check-stark` for the focused [machine proof](STARK.md)
+checks. The full `make check` also runs them. Use `make -B` when
+changing the host. The [math test](../test/stark_math.c) compares
+256 input pairs with byte arithmetic and 90 framed hashes with a
+separate permutation. The [sampler](../test/stark_sampler.c)
+forces refusals, a last-attempt success and counter exhaustion.
+
+The [C tests](../test/stark.c) check 98 proofs. They cover every
+length from 0 through 63, a zero bound and all 32 addresses of a
+4,404-byte table. Eight complete proofs match a separate public
+reconstruction. The 438 refusals include changed feedback, high
+degree, a wrong quotient, a wrong fold and a nonconstant final
+word. These cases include freshly computed roots. The
+[guest files](../test/stark/laws.lang) and [command tests](../test/stark_cli.h)
+check the indices, empty and binary outputs, prior errors and
+exclusive creation.
+
+The focused strict build used Clang with ASan and UBSan. It passed
+the 45 CLI checks. On the same host, the strict CLI and the
+[separate verifier](../test/stark_reader.c) accepted the TinyCC
+proof for token 513 at `snapshot` in `examples/lookup.lang`.
+The separate reader refused changed feedback. The strict prover
+reproduced all 28,168 bytes. The test uses an independently
+computed PTN key. No cross-host, private-input, model or security
+result follows.
+
+## S8 checks, 2026-12-18 UTC
+
+Use the [tools in PIN](../PIN) and a fresh database. Run from
+the repository root. The S8 gates add the [GGUF profile](GGUF.md)
+tests to the S7 gate. These are the commands.
+
+```sh
+make -B check TCC=tcc CC=clang
+make -B check TCC=clang CC=clang
+make -B check
+```
+
+The strict gate uses the same command with a `HOST` that adds
+AddressSanitizer and UndefinedBehaviorSanitizer, with `CC=clang`.
+Each gate ran with `/usr/bin/time -l` on one arm64 Mac. These
+single observations include compilation and all tests.
+
+| Build | Exit | Seconds elapsed | Maximum resident bytes |
+|---|---:|---:|---:|
+| TinyCC | 0 | 142.38 | 162,578,432 |
+| Clang | 0 | 161.90 | 50,872,320 |
+| Clang with both sanitizers | 0 | 392.32 | 252,739,584 |
+| Default | 0 | 125.25 | 130,859,008 |
+
+After each gate, five guest checks passed and five guest checks
+were refused as expected.
+
+The `plans` test in [gguf.c](../test/gguf.c) pins the location
+of an unmatched route ID. The reader gives `G_ROUTE` at the u32
+word of that ID in `petition.routes`, with the requested ID. The
+test passed when it was added, so the location was already
+correct. Only this route mismatch has a location check.
+
+By USER ruling, S8 runs the 94 and 115 slot controls again.
+
+### Open items
+
+- Only the constructed bases have passed. The real base and
+  `exact4mix.gguf` remain unchecked.
+- The gate checks only the syntax of the fixture builder
+  [gguf_base.c](../test/gguf_base.c). A separate run builds the
+  fixture.
+- The 107 slot control stays open. No record names the command
+  that wrote its log.
+- The `load` change check has a whole-second limit; see
+  [GGUF.md](GGUF.md).
+
 ## S7 checks, 2026-12-18 UTC
 
 Use the [tools in PIN](../PIN) and a fresh database. Run from

@@ -1,0 +1,1 @@
+def parcelRoot : Codebase := codebase "https://github.com/acme/shop"

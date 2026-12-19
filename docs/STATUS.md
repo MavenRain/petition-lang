@@ -1,11 +1,30 @@
 # petition-lang status
 
-S7 checks standalone weights for bounded issue lookup on 2026-12-18 UTC. The
-[specification](../SPEC.md) retains the four fixed choices, 13 rulings
-and eight confirmed readings. S8 is next. The [plan](PLAN.md) runs
-through S12.
+S9 checks a public machine trace proof on 2026-12-19 UTC.
+The [specification](../SPEC.md) retains the four fixed choices,
+13 rulings and eight confirmed readings. S10 is next.
+The [plan](PLAN.md) runs through S12.
 
 ## What works
+
+- The [machine trace proof](STARK.md) binds the program, machine,
+  checked weights and certificate, input commitment and output.
+  The verifier checks all 64 slots and all six FRI folds. It
+  links separately from the prover and compiler. The CLI checks
+  all inputs before it publishes a proof at a new path. The
+  [test constructor](../test/stark_oracle.h) reads the original
+  table bytes and reconstructs the entire proof.
+
+- The [GGUF writer and dedicated reader](GGUF.md) use a bounded
+  little-endian version 3 layout. Each requested table slot has
+  its own route. The writer expands the signed masks at scale 1.
+  The reader opens the private output again. It checks the entire
+  original metadata and tensor inventory, including the exact data
+  bytes. It recovers and checks every added block and certificate.
+  The [laws](../test/gguf/laws.lang) and [transport](../test/gguf/transport.lang)
+  retain the exact table and route. The [C tests](../test/gguf.c)
+  use independent local data. The release command creates a new
+  file only after all checks pass.
 
 - The [integer compiler and reader](WEIGHTS.md) use one route,
   one block and 13 tensors. The reader computes every reachable
@@ -44,11 +63,12 @@ through S12.
   resolved records, names, caller edges and specification links.
   An edit checks the affected definitions and replays the stored
   result before commit. A rename changes one binding. TinyCC and
-  Clang reopened the closed file on the same Mac. S7 uses record
-  version 2 and checking rules 5. Use a fresh file. Recheck sources
-  from rules 1 to 4. A change in a different row can invalidate
+  Clang reopened the closed file on the same Mac. S8 uses schema 2,
+  record version 2 and checking rules 6. Use a fresh file. Recheck
+  sources from rules 1 to 5. An edit revokes affected certificate
+  and route links. A change in a different row can invalidate
   a [saved trace](../test/store/lookup-vector.lang). Failed edits
-  preserve the old file contents in all six relations.
+  preserve the previous contents of all seven relations.
 - The [finite proof kernel](KERNEL.md) checks Dedekind paths, exact
   `PathP` families, faces, filling, Glue, finite univalence and local
   truncation. It checks the independent execution coordinates in a
@@ -71,14 +91,14 @@ through S12.
 
 Use Dedekind equality and twisted execution dimensions separately.
 Check links locally. Keep fetching external and defer item links.
-Use one Llama-style ROM layer and a dedicated TinyCC reader.
-Check the specified integer operations. Defer insertion into
-a base GGUF. Keep SELECT, COUNT and EMIT only.
+Use one Llama-style ROM layer per route and a dedicated TinyCC
+reader. Check the specified integer operations. Keep SELECT,
+COUNT and EMIT only.
 
-Prove the machine trace before proving the integer forward
-pass. The
-[192-bit analysis](../SPEC.md#s1-choice-for-the-192-bit-analysis) has
-a candidate field and hash. Quantum soundness remains unproved.
+Use the [section 7 parameters](../SPEC.md#s1-choice-for-the-192-bit-analysis)
+for the bounded public proof. Its exact checks require all
+openings. Keep the 192-bit goal. The concrete quantum security
+of the system remains unproved.
 Defer hosting and use a payment provider per call in S11.
 
 ## Limits and next step
@@ -106,8 +126,25 @@ and recovery separately. No cross-host result follows from this gate.
 
 The largest PTW has 40,590 bytes. The largest PTC has 24,704
 bytes and covers 2,048 predictions. The result applies only to
-the [specified profile](WEIGHTS.md#integer-calculation). S8 must
-check GGUF output, unique routing and preservation of original
-tensors. Keep fetching external. Defer individual items and
-execution proofs. S7 includes no inference, registry entry
-or paid endpoint.
+the [specified profile](WEIGHTS.md#integer-calculation).
+The GGUF profile permits an 8 MiB base, up to four routes and
+a 10 MiB output. It covers a strict subset of metadata, tensor
+types and alignments. Only the constructed bases have passed.
+The real base and its complete layout remain unchecked. No
+generic loader support follows. No inference or deployment ran.
+Keep fetching external and defer individual items. A PTS1 proof
+has 28,168 bytes. It discloses the token and execution. There are
+no private columns or secret masks. This result covers only the
+specified public machine relation. Keep the integer forward-pass
+proof for S12. S10 covers the agent tools and measurements.
+
+The S8 gates ran on 2026-12-18 UTC with `/usr/bin/time -l`. The
+[validation record](VALIDATION.md#s8-checks-2026-12-18-utc) gives
+the commands.
+
+| Gate | Exit | Seconds elapsed | Maximum resident bytes |
+|---|---:|---:|---:|
+| `make -B check TCC=tcc CC=clang` | 0 | 142.38 | 162,578,432 |
+| `make -B check TCC=clang CC=clang` | 0 | 161.90 | 50,872,320 |
+| Strict ASan and UBSan `HOST` | 0 | 392.32 | 252,739,584 |
+| `make -B check` | 0 | 125.25 | 130,859,008 |

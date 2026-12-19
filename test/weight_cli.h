@@ -81,7 +81,7 @@ static void guest_weights(void) {
 
 static void external_weights(void) {
   static const struct { unsigned offset; unsigned char value; const char *code; } wrong[] = {
-    {0,255,"W_FORMAT"}, {5,4,"W_PROGRAM"}, {7,2,"W_FORMAT"}, {8,9,"W_ARITH"},
+    {0,255,"W_FORMAT"}, {5,4,"W_PROGRAM"}, {5,5,"W_PROGRAM"}, {7,2,"W_FORMAT"}, {8,9,"W_ARITH"},
     {9,2,"W_ROUTE"}, {10,0,"W_ROUTE"}, {12,1,"W_TABLE"}, {14,2,"W_INPUT"},
     {15,4,"W_CONTEXT"}, {16,4,"W_PREDICT"}, {17,12,"W_TENSOR"}, {19,1,"W_STOP"},
     {84,255,"W_SHAPE"}, {92,255,"W_OFFSET"}, {96,0,"W_MAP"}, {102,2,"W_TENSOR"},

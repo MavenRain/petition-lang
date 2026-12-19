@@ -7,7 +7,7 @@
 #include "front/recheck.h"
 #include "kernel/kernel.h"
 #include "store/store.h"
-#include "rom.h"
+#include "gguf.h"
 
 #define STORE_SLOTS 8192
 #define PROFILE_SLOTS 4096
@@ -75,6 +75,7 @@ typedef struct {
   char *answer;
   const uint8_t *binary;
   size_t binary_size;
+  GgufPending *pending;
 } Store;
 
 void *space(Store *s, size_t size);
@@ -102,8 +103,12 @@ int valid_name(Store *s, Profile p, const char *name);
 int register_slot(Store *s, Slot *slot);
 int start_context(Store *s);
 int check_all(Store *s);
+int source_entries(Store *s, const DeclList *ds);
 int source_key(Store *s, const DeclList *ds, const char *entry, uint8_t key[32]);
 int target_command(Store *s, int count, char **args);
+int linked_pair(Store *s, GgufRoute *route);
+int route_command(Store *s, int count, char **args);
+int publish_routes(Store *s);
 int propose(Store *s, int count, char **args);
 
 #endif

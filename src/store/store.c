@@ -26,6 +26,8 @@ static const char *hint(const char *code) {
     return "keep the original file and verify a known good copy";
   if (!strcmp(code, "STORE_SQL")) return "check the file, available space and other readers or writers";
   if (!strcmp(code, "STORE_TARGET")) return "certify this exact issue table before a target request";
+  if (!strcmp(code, "STORE_ROUTE")) return "bind this exact slot and base to its own route";
+  if (!strncmp(code, "G_", 2)) return "check the base, profile 1 layout and complete ordered routes";
   if (!strncmp(code, "W_", 2)) return "check the exact program, weights and complete certificate";
   if (!strcmp(code, "K_LINK")) return "check the exact host, name bytes, length and repository";
   if (!strcmp(code, "K_TABLE") || !strcmp(code, "K_TABLE_INDEX") || !strcmp(code, "K_RECORD"))
@@ -112,6 +114,10 @@ static int replay(Store *s) {
   return ok;
 }
 
+static int file_command(const char *name) {
+  return !strcmp(name,"gguf") || !strcmp(name,"bind-gguf") || !strcmp(name,"check-gguf");
+}
+
 static int action(Store *s, int count, char **args, int edit) {
   if (!open_schema(s, !strcmp(args[0], "add")) || !start_context(s)) return 0;
   if (!strcmp(args[0], "rename")) return rename_binding(s, args[1], args[2]);
@@ -122,6 +128,7 @@ static int action(Store *s, int count, char **args, int edit) {
     return 1;
   }
   if (!strcmp(args[0], "query")) return query_store(s, args[1], args[2]);
+  if (file_command(args[0])) return route_command(s,count,args);
   if (!strcmp(args[0], "target") || !strcmp(args[0], "certificate") ||
       !strcmp(args[0], "certify")) return target_command(s, count, args);
   return check_all(s);
@@ -129,6 +136,7 @@ static int action(Store *s, int count, char **args, int edit) {
 
 static int usage(int count, char **args) {
   if (!count) return 1;
+  if (file_command(args[0])) return 0;
   if (!strcmp(args[0], "add")) return count < 2;
   if (!strcmp(args[0], "certify")) return count != 2 && count != 4;
   if (!strcmp(args[0], "update") || !strcmp(args[0], "target") ||
@@ -141,7 +149,8 @@ int store_run(sqlite3 *db, int count, char **args, FILE *out, FILE *err) {
   Store s = {0};
   int edit, writer, ok;
   if (usage(count, args)) {
-    fputs("usage: langc --db FILE add|update|rename|query|verify|certify|target|certificate [ARGS...]\n", err);
+    fputs("usage: langc --db FILE add|update|rename|query|verify|certify|target|certificate|"
+          "bind-gguf|gguf|check-gguf [ARGS...]\n", err);
     return 2;
   }
   if (!sqlite3_get_autocommit(db)) {
@@ -151,10 +160,15 @@ int store_run(sqlite3 *db, int count, char **args, FILE *out, FILE *err) {
   s.db = db;
   arena_init(&s.arena, (size_t)1 << 30);
   edit = !strcmp(args[0], "add") || !strcmp(args[0], "update");
-  writer = edit || !strcmp(args[0], "rename") || !strcmp(args[0], "certify");
+  writer = edit || !strcmp(args[0], "rename") || !strcmp(args[0], "certify") ||
+           !strcmp(args[0], "bind-gguf");
   ok = execute(&s, "PRAGMA foreign_keys=ON;PRAGMA trusted_schema=OFF") &&
        execute(&s, writer ? "BEGIN IMMEDIATE" : "BEGIN") &&
        action(&s, count, args, edit) && execute(&s, "COMMIT");
+  if (s.pending) {
+    if (ok) ok = publish_routes(&s);
+    else gguf_cancel(s.pending);
+  }
   if (!ok) {
     if (!sqlite3_get_autocommit(db)) execute(&s, "ROLLBACK");
     report(&s, err);
@@ -169,7 +183,7 @@ int store_run(sqlite3 *db, int count, char **args, FILE *out, FILE *err) {
       return 2;
     }
   } else if (s.answer) fputs(s.answer, out);
-  else fputs("ok\n", out);
+  else if (!s.pending) fputs("ok\n", out);
   arena_release(&s.arena);
   return ok ? 0 : 1;
 }
@@ -179,12 +193,20 @@ int store_main(const char *path, int count, char **args) {
   int flags = SQLITE_OPEN_READONLY;
   int status;
   if (usage(count, args)) {
-    fputs("usage: langc --db FILE add|update|rename|query|verify|certify|target|certificate [ARGS...]\n", stderr);
+    fputs("usage: langc --db FILE add|update|rename|query|verify|certify|target|certificate|"
+          "bind-gguf|gguf|check-gguf [ARGS...]\n", stderr);
     return 2;
   }
   if (!strcmp(args[0], "add")) flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE;
   if (!strcmp(args[0], "update") || !strcmp(args[0], "rename") ||
-      !strcmp(args[0], "certify")) flags = SQLITE_OPEN_READWRITE;
+      !strcmp(args[0], "certify") || !strcmp(args[0],"bind-gguf")) flags = SQLITE_OPEN_READWRITE;
+  if (file_command(args[0])) {
+    if (!gguf_regular(path)) {
+      fputs("langc: STORE_OPEN: -: use a regular store file\n",stderr);
+      return 2;
+    }
+    flags |= SQLITE_OPEN_NOFOLLOW;
+  }
   if (!*path || !strcmp(path, ":memory:") ||
       sqlite3_open_v2(path, &db, flags, NULL) != SQLITE_OK) {
     fprintf(stderr, "langc: STORE_OPEN: -: cannot open %s\n", path);

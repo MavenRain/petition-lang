@@ -42,11 +42,11 @@ typedef enum {
   L_OWNER, L_REPO_NAME, L_TAG, L_PARSED, L_PROD, L_LOOKUP
 } LinkKind;
 typedef enum {
-  Q_TABLE, Q_ADDRESS, Q_ROM, Q_POSITION, Q_OCTET, Q_STOP, Q_SYMBOL, Q_STATE, Q_OUTPUT, Q_TRACE
+  Q_TABLE, Q_ADDRESS, Q_ROM, Q_GGUF, Q_POSITION, Q_OCTET, Q_STOP, Q_SYMBOL, Q_STATE, Q_OUTPUT, Q_TRACE
 } LookupKind;
 typedef struct {
   LookupKind kind;
-  uint8_t rows, bound;
+  uint8_t rows, bound, route;
 } LookupIndex;
 typedef enum { BASE_CONTEXT, SPELL_CONTEXT, PATH_CONTEXT } LinkContext;
 typedef struct LinkValue LinkValue;

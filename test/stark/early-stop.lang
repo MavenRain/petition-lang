@@ -1,0 +1,6 @@
+def r : Codebase := codebase "https://github.com/a/x"
+def c : Issues r := issuesOf r
+def t : IssueTable c 2 1 := tableOf c 2 1 "PIT1/1/1|https://github.com/a/x/issues|020101010001020100"
+def bad : (a : Address t) ->
+  Path (Prod (Symbol a) (State a)) (stepAt (runTrace a) (position a 0))
+    (pair (stopSymbol (stopAt a)) (halted a)) := fun selected => refl

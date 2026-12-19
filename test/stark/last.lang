@@ -1,0 +1,10 @@
+def r : Codebase := codebase "https://github.com/a/x"
+def c : Issues r := issuesOf r
+def t : IssueTable c 1 63 :=
+  tableOf c 1 63 "PIT1/1/1|https://github.com/a/x/issues|013fffff3f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3dfe"
+def a : Address t := address t 65535
+def h : Trace a := runTrace a
+def last : Path (Prod (Trace a) (Prod (Octet a) (Prod (Stop a) (State a))))
+  (pair h (pair (byteOf (first (stepAt h (position a 62))))
+    (pair (stopOf (first (stepAt h (position a 63)))) (second (stepAt h (position a 63))))))
+  (pair (recordTrace a) (pair (octet a 254) (pair (stopAt a) (halted a)))) := refl

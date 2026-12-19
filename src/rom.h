@@ -5,7 +5,7 @@
 
 #include "lookup.h"
 
-#define ROM_RULES 5
+#define ROM_RULES 6
 #define ROM_RECORD 2
 #define ROM_HEADER 96u
 #define ROM_WEIGHT_LIMIT 40590u
