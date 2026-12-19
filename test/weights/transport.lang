@@ -1,0 +1,30 @@
+def r : Codebase := codebase "https://github.com/A/x"
+def s : Codebase := codebase "https://github.com/a/X"
+def roots : Path Codebase r s := refl
+def collections : PathP (fun i => Issues (at roots i)) (issuesOf r) (issuesOf s) :=
+  line (fun j => moveLink roots 0 j (issuesOf r))
+def t : IssueTable (issuesOf r) 1 0 :=
+  tableOf (issuesOf r) 1 0 "PIT1/1/1|https://github.com/a/x/issues|0100ffff00"
+def u : IssueTable (issuesOf s) 1 0 :=
+  tableOf (issuesOf s) 1 0 "PIT1/1/1|https://github.com/a/x/issues|0100ffff00"
+def tables : PathP (fun i => IssueTable (at collections i) 1 0) t u :=
+  line (fun j => moveLookup collections 0 j t)
+def layers : PathP (fun i => Rom (at tables i)) (romOf t) (romOf u) :=
+  line (fun j => moveLookup tables 0 j (romOf t))
+def here : Address t := address t 65535
+def there : Address u := address u 65535
+def requests : PathP (fun i => Address (at tables i)) here there :=
+  line (fun j => moveLookup tables 0 j here)
+def ends : PathP
+  (fun i => Prod (Trace (at requests i)) (Prod (Stop (at requests i)) (State (at requests i))))
+  (pair (romTrace (romOf t) here) (pair (stopAt here) (halted here)))
+  (pair (recordTrace there) (pair (stopAt there) (halted there))) :=
+  line (fun j => pair (romTrace (at layers j) (at requests j))
+    (pair (stopOf (first (stepAt (romTrace (at layers j) (at requests j))
+                                (position (at requests j) 0))))
+          (finalOf (romTrace (at layers j) (at requests j)))))
+def square : PathP
+  (fun i => PathP (fun j => Rom (at tables (meet i j))) (romOf t) (at layers i))
+  (line (fun j => romOf t)) layers :=
+  line (fun i => line (fun j => at layers (meet i j)))
+def returned : Path (Rom t) (moveLookup tables 1 0 (at (at square 1) 1)) (romOf t) := refl

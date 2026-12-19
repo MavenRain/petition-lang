@@ -1,0 +1,10 @@
+-- The two coordinates range independently. Use execution substitution.
+def gates : TwistLaw (fun x => observe (observe (tmeet x origin) (tjoin x origin)) (observe (tmeet x target) (tjoin x target))) (fun y => observe (observe origin y) (observe y target)) := refl
+def exchange : TwistLaw (observe (rev origin) (rev target)) (observe target origin) := refl
+def double : TwistLaw (fun x => rev (rev x)) (fun y => y) := refl
+def allFour : TwistLaw
+  (fun x y z w => tsub (fun a => observe (rev a) (tmeet a w)) (tjoin x (tmeet y z)))
+  (fun i j k l => tsub (fun b => observe (tmeet (rev i) (rev b)) (tmeet (tjoin i b) l)) (tmeet j k)) := refl
+def morgan : TwistLaw (fun x y => observe (rev (tmeet x y)) (rev (tjoin x y))) (fun a b => observe (tjoin (rev a) (rev b)) (tmeet (rev a) (rev b))) := refl
+def simultaneous : TwistLaw (fun x y => tsub (fun z => observe z (rev z)) (tmeet x (rev y))) (fun a b => observe (tmeet a (rev b)) (tjoin (rev a) b)) := refl
+def nested : TwistLaw (fun x y => tsub (fun z => tsub (fun w => tmeet z (rev w)) (tjoin y z)) (rev x)) (fun a b => tmeet (rev a) (tmeet (rev b) a)) := refl

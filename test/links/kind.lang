@@ -1,0 +1,3 @@
+def r : Codebase := codebase "https://github.com/o/r"
+def bad : Issues r :=
+  discussionsOf r

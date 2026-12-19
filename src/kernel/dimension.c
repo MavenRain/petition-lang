@@ -30,10 +30,16 @@ unsigned literal(Kernel *k, const Term *t, unsigned max) {
 }
 
 void binder(Kernel *k, const Term *t) {
+  k->site = t;
+  if (t->kind != TERM_LAM || t->left) refuse(k, "K_BINDER", "expected one unannotated binder");
+  fresh_binder(k, t);
+}
+
+void fresh_binder(Kernel *k, const Term *t) {
   const Local *b;
   unsigned i;
   k->site = t;
-  if (t->kind != TERM_LAM || t->left) refuse(k, "K_BINDER", "expected one unannotated binder");
+  if (!t->name) refuse(k, "K_BINDER", "supply a named parameter");
   if (kernel_reserved(t->name)) refuse(k, "K_SCOPE", "a binder cannot hide a kernel name");
   for (i = 0; i < k->dims; i++)
     if (!strcmp(t->name, k->dim[i])) refuse(k, "K_SCOPE", "a dimension already has this name");

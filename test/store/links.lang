@@ -1,0 +1,11 @@
+def project : Codebase := codebase "https://github.com/Acme/Shop"
+def peer : Codebase := codebase "https://github.com/acme/shop"
+def tickets : Issues project := issuesOf project
+def routeTo : Path Codebase project project := refl
+def linkPath : PathP (fun i => Issues (at routeTo i)) tickets
+  (issuesOf peer) := line (fun i => moveLink routeTo 0 i tickets)
+def acceptedIssues : Parsed (Issues project) := parseIssues project (render tickets)
+def trips : Path (Parsed (Issues project)) acceptedIssues (ok tickets) := refl
+def otherLink : Codebase := codebase "https://github.com/acme/other"
+def universal : (r : Codebase) -> Path (Parsed Codebase) (parseCodebase (render r)) (ok r) := fun r => refl
+def malformed : Parsed Codebase := parseCodebase "https://github.com/acme/other/"

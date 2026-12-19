@@ -750,7 +750,7 @@ static const Core *fold_family(Call *k, const Core *s, const Value *st) {
 }
 
 static int simple_scrutinee(const Value *t) {
-  return val_is(t, OP_NAT) || val_is(t, OP_LIST);
+  return t != NULL && (val_is(t, OP_NAT) || val_is(t, OP_LIST));
 }
 
 /* fold takes its scrutinee last, so the scrutinee type sets the arity. */
@@ -758,7 +758,7 @@ static const Core *rule_fold(Call *k) {
   Checker *c = k->c;
   const Value *st = NULL;
   const Core *s = try_infer(c, k->args[k->argc - 1u], &st);
-  uint32_t fam = val_is(st, OP_FAMILY) ? st->inst : NO_FAMILY;
+  uint32_t fam = st != NULL && val_is(st, OP_FAMILY) ? st->inst : NO_FAMILY;
   if (s != NULL && fam != NO_FAMILY && c->m->families[fam].ctor_count + 1u == k->argc) {
     k->hint = k->outer;
     return fold_family(k, s, st);
@@ -1271,6 +1271,10 @@ static const Core *elab_inner(Checker *c, const Term *t, const Value *hint, cons
   case TERM_NAT:
     *type = nat_type(c);
     return finish(c, core_leaf(c, CORE_NAT, t->nat), hint, type);
+  case TERM_BYTES:
+    /* front_load refuses quoted bytes in a kit file first (LEX_CHAR).
+       This arm keeps the refusal for terms from other sources. */
+    return nul(FAIL(c, "K_FORM", "quoted bytes need a link or lookup operation in a kernel file"));
   case TERM_LAM:
     return hint != NULL ? check_lam(c, t, hint, type) : infer_lam(c, t, type);
   case TERM_PI:
@@ -1460,8 +1464,7 @@ static int check_decl(Checker *c, const Decl *d) {
   if (!name_free(c, d->name))
     return 0;
   if (d->origin == ORIGIN_PROGRAM) {
-    /* The kit already names its empty list "empty". It has no systems. */
-    if (kernel_reserved(d->name) && strcmp(d->name, "empty"))
+    if (kernel_reserved_in_kit(d->name))
       return FAIL(c, "REFUSE_NAME", "%s is a kernel name", d->name);
     if (kernel_type_head(d->type))
       return FAIL(c, "K_FORM", "put kernel judgments in a separate proof file");

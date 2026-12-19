@@ -97,10 +97,20 @@ Type *subst_type(Kernel *k, Type *t, const Sub *s) {
   Type *u;
   if (t->sort == U_SMALL || t->sort == U_LARGE) return t;
   u = type_of(k, t->sort, NULL, NULL);
+  u->kind = t->kind;
+  u->bytes = t->bytes;
+  if (t->sort == LINK) {
+    u->link_kind = t->link_kind;
+    u->lookup = t->lookup;
+    u->leaves = t->leaves;
+    if (t->first) u->first = subst_type(k, t->first, s);
+    if (t->second) u->second = subst_type(k, t->second, s);
+  }
   if (t->left) u->left = subst(k, t->left, s);
   if (t->right) u->right = subst(k, t->right, s);
   if (t->family) {
     Sub extended = lift(k, s);
+    u->dependent = t->dependent;
     u->family = subst_type(k, t->family, &extended);
   }
   return u;
@@ -111,6 +121,7 @@ Cell *subst(Kernel *k, Cell *x, const Sub *s) {
   unsigned v;
   if (x->dims != s->from) refuse(k, "K_SCOPE", "wrong source for substitution");
   y = cell(k, subst_type(k, x->type, s), s->to);
+  y->link = x->link;
   if (x->line) {
     Sub extended = lift(k, s);
     y->line = subst(k, x->line, &extended);
@@ -126,6 +137,15 @@ int convert_type(Kernel *k, Type *a, Type *b) {
   if (a == b) return 1;
   charge(k, 1);
   if (a->sort != b->sort) return 0;
+  if (a->sort == FINITE && (a->kind != b->kind || a->bytes != b->bytes)) return 0;
+  if (a->sort == LINK) {
+    if (a->link_kind != b->link_kind || a->bytes != b->bytes) return 0;
+    if (a->link_kind == L_LOOKUP &&
+        (a->lookup.kind != b->lookup.kind || a->lookup.rows != b->lookup.rows ||
+         a->lookup.bound != b->lookup.bound)) return 0;
+    if (a->first && !convert_type(k, a->first, b->first)) return 0;
+    if (a->second && !convert_type(k, a->second, b->second)) return 0;
+  }
   if (a->left && !convert(k, a->left, b->left)) return 0;
   if (a->right && !convert(k, a->right, b->right)) return 0;
   return !a->family || convert_type(k, a->family, b->family);
@@ -153,6 +173,15 @@ int convert(Kernel *k, Cell *a, Cell *b) {
     case U_LARGE:
       /* U 0 is the only code at the top level. */
       break;
+    case FINITE:
+      charge(k, a->type->bytes);
+      if (memcmp(a->at[v].table, b->at[v].table, a->type->bytes)) return 0;
+      break;
+    case LINK:
+      return link_equal(k, a->type, a->link, b->link);
+    case ADDRESS_LAW:
+    case LINK_LAW:
+    case CASE_LAW:
     case TWIST_LAW:
       return 0;
     }

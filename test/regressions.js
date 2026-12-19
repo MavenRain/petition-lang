@@ -59,8 +59,11 @@ function domainCompiler(text) {
   }
   assert.equal(run(path.join(kit, 'build/embed'), [domain, embedded]).status, 0);
   const front = ['base', 'lexer', 'parser', 'front', 'eval', 'check', 'plan'].map(n => `src/front/${n}.c`);
-  const kernel = ['kernel', 'cube', 'dimension', 'term', 'system', 'twist'].map(n => `src/kernel/${n}.c`);
-  tcc(['-std=c99', '-Wall', '-Werror', '-Isrc', '-o', exe, 'src/main.c', ...front, ...kernel, 'src/json.c', embedded]);
+  const kernel = ['kernel', 'cube', 'dimension', 'term', 'system', 'twist',
+    'finite', 'cells', 'action', 'cases', 'url', 'links', 'linklaw', 'machine'].map(n => `src/kernel/${n}.c`);
+  tcc(['-std=c99', '-Wall', '-Werror', '-Isrc', '-o', exe, 'src/main.c', ...front, ...kernel,
+    'src/lookup.c', 'src/trace.c', 'src/store/hash.c',
+    'src/weights.c', 'src/rom_reader.c', 'src/layer.c', 'src/json.c', embedded]);
   return exe;
 }
 

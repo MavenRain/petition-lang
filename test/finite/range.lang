@@ -1,0 +1,2 @@
+def A : U 0 := fiber 40 2
+def bad : View A := views A (row 0 0 0 0 1 1 1 1) (row 0 0 1 1 0 0 1 2)

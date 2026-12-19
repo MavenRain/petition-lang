@@ -1,0 +1,3 @@
+def bad : (r : Codebase) -> (a : Spelling r) -> Path Codebase r r :=
+  fun x =>
+  fun x => refl

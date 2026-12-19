@@ -1,0 +1,2 @@
+def bad : Codebase := codebase
+  "https://github.com/-a/r"

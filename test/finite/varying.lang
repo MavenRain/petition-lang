@@ -1,0 +1,20 @@
+def A : U 0 := fiber 40 2
+def V : View A := views A (row 0 0 0 0 1 1 1 1) (row 0 0 1 1 0 0 1 1)
+def B : U 0 := fiber 41 2
+def p : Path (U 0) A B := ua (iso A B 1 0)
+def W : View B := reindex p 0 1 V
+def shift : PathP (fun i => View (at p i)) V W := line (fun j => reindex p 0 j V)
+def raw : CellQ V := classOf V 4
+def section : PathP (fun i => CellQ (at shift i)) raw (classOf W 4) := line (fun j => classOf (at shift j) 4)
+def reflected : PathP (fun i => CellQ (at shift i)) (turnCell raw) (classOf W 2) := line (fun j => turnCell (at section j))
+def arrows : PathP (fun i => Arrow (at p i) (at p i)) (arrowOf A A (row 1 0)) (arrowOf B B (row 1 0)) := line (fun j => arrowOf (at p j) (at p j) (row 1 0))
+def lifted : PathP (fun i => Step (at p i) (at shift i)) (unitStep V) (unitStep W) := line (fun j => unitStep (at shift j))
+def dependentBind : PathP (fun i => CellQ (at shift i)) raw (classOf W 4) := line (fun j => bindCell (at section j) (at lifted j))
+def mates : PathP (fun i => Probe (at shift i) (at p i)) (baseProbe V) (baseProbe W) := line (fun j => asProbe (at shift j) (at lifted j))
+def dependentRead : PathP (fun i => El (at p i)) (point A 1) (point B 0) := line (fun j => readWith (at mates j) (at section j))
+def descends : PathP (fun i => Lift (at shift i) V) (descend V V (row 0 1 2 3 4 5 6 7)) (descend W V (row 0 1 2 3 4 5 6 7)) := line (fun j => descend (at shift j) V (row 0 1 2 3 4 5 6 7))
+def stable : Path (CellQ V) raw raw := line (fun j => applyLift (at descends j) (at section j))
+def square : PathP (fun i => PathP (fun j => CellQ (at shift (meet i j))) raw (at section i)) (line (fun j => raw)) section := line (fun u => line (fun v => at section (meet u v)))
+def farCorner : Path (CellQ W) (at (at square 1) 1) (classOf W 5) := refl
+def alias : Path (On (Step A V) (CellQ V)) (fun f => bindCell (classOf (views A (row 0 0 0 0 1 1 1 1) (row 0 0 1 1 0 0 1 1)) 5) f) (fun f => bindCell raw f) := refl
+def boundary : Path (On (Lift V V) (On (Step A V) (CellQ V))) (fun h f => applyLift h (bindCell raw f)) (fun h f => applyLift h (bindCell (classOf V 5) f)) := refl

@@ -1,0 +1,3 @@
+def bad : (r : Codebase) -> Path (Parsed (Issues r)) (parseIssues r (render (pullsOf r))) (ok (issuesOf r)) :=
+  fun r =>
+  refl

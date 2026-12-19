@@ -1,0 +1,68 @@
+-- A law context has no elimination to a program function.
+def baseTrip : (r : Codebase) ->
+  Path (Parsed Codebase) (parseCodebase (render r)) (ok r)
+  := fun r => refl
+
+def collectionTrips : (r : Codebase) ->
+  Path (Prod (Parsed (Issues r))
+             (Prod (Parsed (Discussions r)) (Parsed (Pulls r))))
+       (pair (parseIssues r (render (issuesOf r)))
+             (pair (parseDiscussions r (render (discussionsOf r)))
+                   (parsePulls r (render (pullsOf r)))))
+       (pair (ok (issuesOf r))
+             (pair (ok (discussionsOf r)) (ok (pullsOf r))))
+  := fun r => refl
+
+-- A spelling varies the case of each letter independently.
+def canonicalInputs : (r : Codebase) -> (a : Spelling r) ->
+  Path (Prod (Prod (Parsed Codebase) LinkBytes)
+             (Prod (Prod (Parsed (Issues r)) LinkBytes)
+                   (Prod (Prod (Parsed (Discussions r)) LinkBytes)
+                         (Prod (Parsed (Pulls r)) LinkBytes))))
+       (pair (pair (parseCodebase (spell a r)) (canonical a r))
+             (pair (pair (parseIssues r (spell a (issuesOf r))) (canonical a (issuesOf r)))
+                   (pair (pair (parseDiscussions r (spell a (discussionsOf r))) (canonical a (discussionsOf r)))
+                         (pair (parsePulls r (spell a (pullsOf r))) (canonical a (pullsOf r))))))
+       (pair (pair (ok r) (render r))
+             (pair (pair (ok (issuesOf r)) (render (issuesOf r)))
+                   (pair (pair (ok (discussionsOf r)) (render (discussionsOf r)))
+                         (pair (ok (pullsOf r)) (render (pullsOf r))))))
+  := fun r a => refl
+
+def overCodebases : (r s : Codebase) -> (p : Path Codebase r s) ->
+  PathP (fun i => Prod (Issues (at p i))
+                       (Prod (Discussions (at p i)) (Pulls (at p i))))
+        (pair (issuesOf r) (pair (discussionsOf r) (pullsOf r)))
+        (pair (issuesOf s) (pair (discussionsOf s) (pullsOf s)))
+  := fun r s p => line (fun i => moveLink p 0 i
+        (pair (issuesOf r) (pair (discussionsOf r) (pullsOf r))))
+
+def readBack : (r : Codebase) ->
+  Path (Prod Codebase (Prod Codebase Codebase))
+       (pair (baseOf (issuesOf r)) (pair (baseOf (discussionsOf r)) (baseOf (pullsOf r))))
+       (pair r (pair r r))
+  := fun x => refl
+
+def moveBack : (r s : Codebase) -> (p : Path Codebase r s) ->
+  Path (Prod (Issues r) (Prod (Discussions r) (Pulls r)))
+       (moveLink p 1 0 (moveLink p 0 1 (pair (issuesOf r) (pair (discussionsOf r) (pullsOf r)))))
+       (pair (issuesOf r) (pair (discussionsOf r) (pullsOf r)))
+  := fun start finish path => refl
+
+def parserChoices : (r : Codebase) -> (a : Spelling r) ->
+  Path (Prod (Parsed (Issues r))
+             (Prod (Parsed (Discussions r)) (Parsed (Pulls r))))
+       (pair (parseIssues r (spell a (pullsOf r)))
+             (pair (parseDiscussions r (spell a r))
+                   (parsePulls r (spell a (issuesOf r)))))
+       (pair (err (Issues r) wrongKind)
+             (pair (err (Discussions r) badSuffix) (err (Pulls r) wrongKind)))
+  := fun x original => refl
+
+def spellingChoices : (r : Codebase) -> (a : Spelling r) ->
+  Path (Prod Codebase (Prod LinkBytes (Issues r)))
+       (pair (orLink (parseCodebase (spell a r)) (codebase "https://github.com/0/_"))
+             (pair (render (orLink (parseCodebase (spell a r)) r))
+                   (orLink (parseIssues r (spell a r)) (issuesOf r))))
+       (pair r (pair (canonical a r) (issuesOf r)))
+  := fun r a => refl

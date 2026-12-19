@@ -1,0 +1,26 @@
+-- Minimum has unit 1. Element 0 forgets a different direction on each side.
+def A : U 0 := fiber 40 2
+def V : View A := views A (row 0 0 0 0 1 1 1 1) (row 0 0 1 1 0 0 1 1)
+def G : U 0 := fiber 51 2
+def M : Monoid G := monoidOf G 1 (rows (row 0 0) (row 0 1)) (row 0 1)
+def collapse : Action M V := actionOf M V
+  (rows (row 0 1 0 1 6 7 6 7) (row 1 0 3 2 5 4 7 6))
+  (rows (row 0 1 6 7 0 1 6 7) (row 0 1 2 3 4 5 6 7))
+def drop : Member M := member M 0
+def lastUnit : Path (Member M) (unitOf M) (member M 1) := refl
+def selects : Path (On (CellQ V) (Together (CellQ V) (CellQ V)))
+  (fun q => together (advance collapse drop q) (retreat collapse drop q))
+  (fun q => together (cellUnit V (frontOf q)) (cellUnit V (rearOf q))) := refl
+def B : U 0 := fiber 41 2
+def change : Path (U 0) A B := ua (iso A B 1 0)
+def W : View B := reindex change 0 1 V
+def shift : PathP (fun i => View (at change i)) V W := line (fun j => reindex change 0 j V)
+def far : Action M W := actionOf M W
+  (rows (row 0 1 0 1 6 7 6 7) (row 1 0 3 2 5 4 7 6))
+  (rows (row 0 1 6 7 0 1 6 7) (row 0 1 2 3 4 5 6 7))
+def along : PathP (fun i => Action M (at shift i)) collapse far :=
+  line (fun j => actionOf M (at shift j)
+  (rows (row 0 1 0 1 6 7 6 7) (row 1 0 3 2 5 4 7 6))
+  (rows (row 0 1 6 7 0 1 6 7) (row 0 1 2 3 4 5 6 7)))
+def resultAt : PathP (fun i => DualQ (at shift i)) (dualOf V 6) (dualOf W 7) :=
+  line (fun j => retreat (at along j) drop (dualOf (at shift j) 2))

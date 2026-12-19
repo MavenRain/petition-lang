@@ -1,0 +1,2 @@
+def G : U 0 := fiber 50 7
+def bad : Monoid G := monoidOf G 0 (rows (row 0)) (row 0)

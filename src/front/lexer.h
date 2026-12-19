@@ -8,6 +8,7 @@ typedef enum {
   TOK_EOF,
   TOK_IDENT,
   TOK_NAT,
+  TOK_BYTES,
   TOK_LPAREN,
   TOK_RPAREN,
   TOK_COLON,

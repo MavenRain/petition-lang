@@ -1,0 +1,4 @@
+def bad : (r : Codebase) -> Path (Parsed (Issues r))
+  (parseIssues r
+    "https://github.com/a/r/issues")
+  (err (Issues r) wrongRepo) := fun r => refl

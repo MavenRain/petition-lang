@@ -1,0 +1,5 @@
+def A : U 0 := fiber 40 2
+def V : View A := views A (row 0 0 0 0 1 1 1 1) (row 0 0 1 1 0 0 1 1)
+def p : Path (U 0) A A := ua (iso A A 1 0)
+def W : View A := reindex p 0 1 V
+def bad : PathP (fun i => CellQ (reindex p 0 i V)) (classOf V 0) (classOf W 6) := line (fun i => reindex p 0 i (classOf V 0))

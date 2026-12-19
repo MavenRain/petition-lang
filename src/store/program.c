@@ -27,7 +27,7 @@ int valid_name(Store *s, Profile p, const char *name) {
          lex_source(&s->arena, "binding", name, n, &tok, &check) &&
          tok.count == 2 && tok.items[0].kind == TOK_IDENT && tok.items[0].len == n &&
          !name_owner(&s->domain, name) &&
-         (!kernel_reserved(name) || (p == KIT && !strcmp(name, "empty")));
+         !(p == KIT ? kernel_reserved_in_kit(name) : kernel_reserved(name));
 }
 
 int register_slot(Store *s, Slot *slot) {
@@ -65,7 +65,8 @@ static int refers(const Record *r, int target) {
 static int obligation(Store *s, Slot *slot, const DefInfo *d, int edit) {
   const char *h = head(&slot->decl);
   int proof = slot->profile == KIT ? val_is(d->type, OP_EQ) :
-              !strcmp(h, "Path") || !strcmp(h, "PathP") || !strcmp(h, "TwistLaw");
+              !strcmp(h, "Path") || !strcmp(h, "PathP") || !strcmp(h, "TwistLaw") ||
+              kernel_link_law(slot->decl.type) || kernel_address_law(slot->decl.type);
   int holds = proof || (slot->profile == KIT && val_is(d->type, OP_FLAG) &&
                          val_is(d->value, OP_FLAG_YES));
   if (!edit && proof != slot->proof) return invalid(s);
@@ -106,7 +107,9 @@ static int resolve(Store *s, Slot *slot, Recheck *plan, unsigned index) {
   if (!slot->affected) {
     if (strcmp(a->hex, b->hex)) return invalid(s);
     plan->use[index] = KEEP_BOTH;
-  } else if (same_type(slot) && strcmp(head(&slot->decl), "TwistLaw")) {
+  } else if (same_type(slot) && strcmp(head(&slot->decl), "TwistLaw") &&
+             !kernel_case_law(slot->decl.type) && !kernel_link_law(slot->decl.type) &&
+             !kernel_address_law(slot->decl.type)) {
     plan->use[index] = KEEP_TYPE;
   }
   return 1;
@@ -169,7 +172,8 @@ static int check_profile(Store *s, Profile p, Machine *m, const Machine *prior) 
 
 int check_all(Store *s) {
   Machine m;
-  return check_profile(s, KIT, &m, NULL) && check_profile(s, KERNEL, &m, NULL);
+  return check_profile(s, KIT, &m, NULL) &&
+         check_profile(s, KERNEL, &s->checked_kernel, NULL);
 }
 
 static int import(Store *s, const char *file, DeclList *ds) {
@@ -218,6 +222,23 @@ static int edit_decl(Store *s, Profile p, const Decl *d, int add) {
   if (slot->profile != p || kernel_type_head(d->type) != (p == KERNEL))
     return fault(s, "K_FORM", "use the original profile");
   return !add || register_slot(s, slot);
+}
+
+/* The file checker has checked the whole source. Use the store resolver
+   and record bytes, including earlier keys, without opening a database. */
+int source_key(Store *s, const DeclList *ds, const char *entry, uint8_t key[32]) {
+  size_t i;
+  int id;
+  if (!start_context(s)) return 0;
+  for (i = s->prefix.count; i < ds->count; i++) {
+    if (s->count == PROFILE_SLOTS)
+      return fault(s,"DECL_LIMIT","a profile has at most 4096 declarations");
+    if (!edit_decl(s,KERNEL,&ds->items[i],1) || !encode(s,&s->slots[s->count])) return 0;
+  }
+  id = name_slot(s,entry);
+  if (!id) return invalid(s);
+  memcpy(key,s->slots[id].now.digest,32);
+  return 1;
 }
 
 static int roles(Store *s, int count, char **args) {

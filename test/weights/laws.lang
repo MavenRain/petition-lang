@@ -1,0 +1,24 @@
+-- The layer operates at the complete table index.
+def romRoot : Codebase := codebase "https://github.com/Acme/Shop"
+def romIssues : Issues romRoot := issuesOf romRoot
+def romTable : IssueTable romIssues 3 4 :=
+  tableOf romIssues 3 4 "PIT1/1/1|https://github.com/acme/shop/issues|030401010002010200ffffff04007f80ff"
+def block : Rom romTable := romOf romTable
+def agrees : (romAddr : Address romTable) ->
+  Path (Prod (Trace romAddr) (Prod (Output romAddr) (Prod (State romAddr) (Prod (Position romAddr) (Prod (Symbol romAddr) (State romAddr))))))
+    (pair (romTrace block romAddr) (pair (outputOf (romTrace block romAddr))
+      (pair (finalOf (romTrace block romAddr))
+        (pair (COUNT (SELECT romAddr)) (stepAt (romTrace block romAddr) (position romAddr 0))))))
+    (pair (recordTrace romAddr) (pair (outputOf (recordTrace romAddr))
+      (pair (halted romAddr) (pair (position romAddr 0) (EMIT (SELECT romAddr))))))
+  := fun selected => refl
+def request : Address romTable := address romTable 513
+def checkedRun : Trace request := romTrace block request
+def byteLaw : Path
+  (Prod (Octet request) (Prod (Octet request) (Prod (Stop request) (Prod (Output request) (State request)))))
+  (pair (byteOf (first (stepAt checkedRun (position request 0))))
+    (pair (byteOf (first (stepAt checkedRun (position request 1))))
+      (pair (stopOf (first (stepAt checkedRun (position request 2))))
+        (pair (outputOf checkedRun) (finalOf checkedRun)))))
+  (pair (octet request 0) (pair (octet request 255)
+    (pair (stopAt request) (pair (payload request "00ff") (halted request))))) := refl

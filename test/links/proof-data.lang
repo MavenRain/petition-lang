@@ -1,0 +1,3 @@
+def identityLaw : (r : Codebase) -> Path Codebase r r := fun r => refl
+def bad : Codebase :=
+  identityLaw

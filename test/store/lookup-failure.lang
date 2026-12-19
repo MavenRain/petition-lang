@@ -1,0 +1,3 @@
+def unrelated : Codebase := codebase "https://github.com/a/z"
+def snap : IssueTable group 2 3 :=
+  tableOf group 2 3 "PIT1/1/1|https://github.com/a/x/issues|020301010200fe010200"

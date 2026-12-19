@@ -1,0 +1,9 @@
+def root : Codebase := codebase "https://github.com/a/x"
+def c : Issues root := issuesOf root
+def t : IssueTable c 2 1 := tableOf c 2 1 "PIT1/1/1|https://github.com/a/x/issues|020101010001020100"
+def m : Rom t := romOf t
+def bad : (chosen : Address t) ->
+  Path (Symbol chosen)
+    (first (stepAt (romTrace m chosen) (position chosen 0)))
+    (stopSymbol (stopAt chosen)) :=
+  fun request => refl

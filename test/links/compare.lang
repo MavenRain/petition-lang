@@ -1,0 +1,2 @@
+def bad : Path (On
+  Codebase Codebase) (fun r => r) (fun r => r) := refl

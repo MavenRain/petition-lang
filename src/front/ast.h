@@ -12,8 +12,14 @@ typedef enum {
   TERM_LAM,   /* fun (name : left) => right; left is NULL for a bare binder */
   TERM_PI,    /* (name : left) -> right; name is NULL for left -> right */
   TERM_SIGMA, /* Sigma (name : left) right, or (name : left) * right */
-  TERM_UNIV   /* Type nat */
+  TERM_UNIV,  /* Type nat */
+  TERM_BYTES  /* A quoted byte slice for a link or lookup operation. */
 } TermKind;
+
+typedef struct {
+  const unsigned char *data;
+  size_t size;
+} ByteSlice;
 
 typedef struct Term Term;
 struct Term {
@@ -25,6 +31,7 @@ struct Term {
   uint64_t nat;
   const Term *left;
   const Term *right;
+  ByteSlice literal;
 };
 
 /* A named field of a constructor, or a parameter of a family. */

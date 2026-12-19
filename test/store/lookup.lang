@@ -1,0 +1,16 @@
+def root : Codebase := codebase "https://github.com/a/x"
+def group : Issues root := issuesOf root
+def snap : IssueTable group 2 3 :=
+  tableOf group 2 3 "PIT1/1/1|https://github.com/a/x/issues|020301010200ff010200"
+def selected : Address snap := address snap 257
+def events : Trace selected := runTrace selected
+def resultBytes : Output selected := outputOf events
+def agree : (addr : Address snap) ->
+  Path (Prod (Trace addr) (State addr)) (pair (runTrace addr) (finalOf (runTrace addr)))
+       (pair (recordTrace addr) (halted addr)) := fun chosen => refl
+def requireBytes : Path (Output selected) resultBytes (payload selected "00ff") :=
+  refl
+def sameAddress : Path (Address snap) selected selected := refl
+def carried : PathP (fun i => Trace (at sameAddress i)) events events :=
+  line (fun j => moveLookup sameAddress 0 j events)
+def unrelated : Codebase := codebase "https://github.com/a/y"

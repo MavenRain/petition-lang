@@ -1,0 +1,9 @@
+def Group : U 0 := fiber 50 6
+def bad : Monoid Group := monoidOf Group 0
+  (rows (row 0 1 2 3 4 5)
+        (row 1 0 4 5 2 3)
+        (row 2 5 0 4 3 1)
+        (row 3 4 5 0 1 2)
+        (row 4 3 1 2 5 0)
+        (row 5 2 3 1 0 4))
+  (row 0 1 2 3 4 5)

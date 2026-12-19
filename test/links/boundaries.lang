@@ -1,0 +1,33 @@
+def least : Codebase := codebase "https://github.com/0/_"
+def most : Codebase := codebase "https://github.com/Abcdefghij1234567890Abcdefghij123456789/0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+def leastLaw : Path (Prod (Parsed Codebase) (Parsed (Pulls least)))
+  (pair (parseCodebase "https://github.com/0/_") (parsePulls least "https://github.com/0/_/pulls"))
+  (pair (ok least) (ok (pullsOf least))) := refl
+def mostLaw : Path (Prod (Parsed Codebase) (Parsed (Discussions most)))
+  (pair (parseCodebase (render most)) (parseDiscussions most (render (discussionsOf most))))
+  (pair (ok most) (ok (discussionsOf most))) := refl
+def longest : LinkBytes := render (discussionsOf most)
+def overBase : Parsed Codebase := parseCodebase "https://github.com/Abcdefghij1234567890Abcdefghij123456789/01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890"
+def overCollection : Parsed (Discussions most) := parseDiscussions most "https://github.com/Abcdefghij1234567890Abcdefghij123456789/01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890/discussions"
+def overBaseLaw : Path (Parsed Codebase) overBase (err Codebase tooLong) := refl
+def overCollectionLaw : Path (Parsed (Discussions most)) overCollection (err (Discussions most) tooLong) := refl
+def dotName : Codebase := codebase "https://github.com/X-Y/.GitHub"
+def lower : Codebase := codebase "https://github.com/x-y/.github"
+def sourceCase : Spelling lower := spelling lower "https://github.com/X-y/.GithUB"
+def normalized : Path (Prod Codebase (Prod Owner RepoName))
+  (pair dotName (pair (ownerOf dotName) (repoNameOf dotName)))
+  (pair lower (pair (ownerOf lower) (repoNameOf lower))) := refl
+def sourceLaw : Path (Prod (Parsed (Issues lower)) LinkBytes)
+  (pair (parseIssues lower (spell sourceCase (issuesOf lower))) (canonical sourceCase (issuesOf lower)))
+  (pair (ok (issuesOf lower)) (render (issuesOf lower))) := refl
+def preserved : LinkBytes := spell sourceCase (issuesOf lower)
+def issue : Issues lower := issuesOf dotName
+def wrongCollection : Parsed (Issues lower) := parseIssues lower "https://github.com/x-y/.github/pulls"
+def wrongRepository : Parsed (Issues lower) := parseIssues lower "https://github.com/x-y/fork/issues"
+def wrongCollectionLaw : Path (Parsed (Issues lower)) wrongCollection (err (Issues lower) wrongKind) := refl
+def wrongRepositoryLaw : Path (Parsed (Issues lower)) wrongRepository (err (Issues lower) wrongRepo) := refl
+def selected : Path (Prod Codebase Codebase)
+  (pair (orLink (parseCodebase (render lower)) least) (orLink (err Codebase badRepo) least))
+  (pair lower least) := refl
+def observations : Path (Prod Codebase CollectionTag)
+  (pair (baseOf issue) (tagOf issue)) (pair lower (tagOf (issuesOf lower))) := refl

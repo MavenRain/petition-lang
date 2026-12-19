@@ -1,0 +1,8 @@
+def root : Codebase := codebase "https://github.com/a/x"
+def c : Issues root := issuesOf root
+def t : IssueTable c 2 1 := tableOf c 2 1 "PIT1/1/1|https://github.com/a/x/issues|020101010001020100"
+def u : IssueTable c 2 1 := tableOf c 2 1 "PIT1/1/1|https://github.com/a/x/issues|020101010001020101"
+def a : Address t := address t 257
+def b : Address u := address u 257
+def m : Rom t := romOf t
+def bad : Trace b := romTrace m b

@@ -40,7 +40,8 @@ static Twist twisted(Kernel *k, const Execution *env, const Term *t) {
     next.name = f.arg[0]->name;
     next.value = twisted(k, env, f.arg[1]);
     next.prev = env;
-    return twisted(k, &next, f.arg[0]->right);
+    y = twisted(k, &next, f.arg[0]->right);
+    return y;
   }
   for (e = env; e; e = e->prev)
     if (is(f, e->name, 0)) return e->value;
@@ -52,6 +53,7 @@ static int equal_at(Kernel *k, const Execution *left, const Execution *right,
                     const Term *a, const Term *b, unsigned depth) {
   if (a->kind == TERM_LAM || b->kind == TERM_LAM) {
     unsigned i;
+    k->site = a->kind == TERM_LAM ? a : b;
     if (depth == 4) refuse(k, "K_BOUND", "at most four execution dimensions");
     binder(k, a);
     binder(k, b);
@@ -65,6 +67,19 @@ static int equal_at(Kernel *k, const Execution *left, const Execution *right,
     Form f = form(k, a);
     Form g = form(k, b);
     Twist x, y;
+    /* Substitution may have a pair of observations as its body.
+       Extend only the execution environment of the indicated side. */
+    if (is(f, "tsub", 2) || is(g, "tsub", 2)) {
+      int on_left = is(f, "tsub", 2);
+      Form sub = on_left ? f : g;
+      Execution next;
+      binder(k, sub.arg[0]);
+      next.name = sub.arg[0]->name;
+      next.prev = on_left ? left : right;
+      next.value = twisted(k, next.prev, sub.arg[1]);
+      if (on_left) return equal_at(k, &next, right, sub.arg[0]->right, b, depth);
+      return equal_at(k, left, &next, a, sub.arg[0]->right, depth);
+    }
     if (is(f, "observe", 2) && is(g, "observe", 2))
       return equal_at(k, left, right, f.arg[0], g.arg[0], depth)
           && equal_at(k, left, right, f.arg[1], g.arg[1], depth);

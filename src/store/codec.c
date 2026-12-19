@@ -117,6 +117,12 @@ static int write_term(Codec *c, const Term *t, const Scope *scope, unsigned dept
   switch (t->kind) {
   case TERM_VAR:
     return variable(c, scope, t);
+  case TERM_BYTES:
+    if (c->slot->profile != KERNEL || t->literal.size > SOURCE_MAX_BYTES-2)
+      return fault(s, "K_FORM", "quoted bytes need a link or lookup operation in a kernel file");
+    put32(buf, (uint32_t)t->literal.size);
+    return tag(c, 10) && append(s, &c->r->bytes, buf, 4) &&
+           append(s, &c->r->bytes, t->literal.data, t->literal.size);
   case TERM_NAT:
   case TERM_UNIV:
     put32(buf, (uint32_t)(t->nat >> 32));
@@ -140,7 +146,7 @@ static int write_term(Codec *c, const Term *t, const Scope *scope, unsigned dept
 
 int encode(Store *s, Slot *slot) {
   Record *r = &slot->now;
-  unsigned char header[RECORD_HEADER] = {'P','T','N',1};
+  unsigned char header[RECORD_HEADER] = {'P','T','N',RECORD_VERSION};
   Codec c = {s, slot, r, 1, NULL, 0, 0};
   header[4] = (unsigned char)slot->profile;
   put32(header+5, RULES);
@@ -226,6 +232,17 @@ static Term *read_term(Codec *c, const Scope *scope, unsigned depth) {
   case 1:
   case 2:
     return read_variable(c, t, scope, code) ? t : NULL;
+  case 10: {
+    size_t n;
+    if (c->slot->profile != KERNEL || !(p = take(c, 4))) return NULL;
+    n = get32(p);
+    if (n > SOURCE_MAX_BYTES-2 || width != n+2 || !(p = take(c, n)) ||
+        memchr(p, '"', n)) return NULL;
+    t->kind = TERM_BYTES;
+    t->literal.data = p;
+    t->literal.size = n;
+    return t;
+  }
   case 3:
   case 4:
     p = take(c, 8);
@@ -279,7 +296,7 @@ int decode(Store *s, Slot *slot) {
   Record *r = &slot->old;
   Codec c = {s, slot, r, 1, r->first, 0, 0};
   const unsigned char *h = take(&c, RECORD_HEADER);
-  if (!h || memcmp(h, "PTN\1", 4) || h[4] != (unsigned)slot->profile ||
+  if (!h || memcmp(h, "PTN", 3) || h[3] != RECORD_VERSION || h[4] != (unsigned)slot->profile ||
       get32(h+5) != RULES || get32(h+9) >= r->bytes.size-RECORD_HEADER)
     return invalid(s);
   r->type_end = RECORD_HEADER + get32(h+9);

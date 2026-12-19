@@ -1,0 +1,19 @@
+def A : U 0 := fiber 40 2
+def B : U 0 := fiber 41 2
+def C : U 0 := fiber 42 2
+def V : View A := views A (row 0 0 0 0 1 1 1 1) (row 0 0 1 1 0 0 1 1)
+def W : View B := views B (row 1 1 1 1 0 0 0 0) (row 1 1 0 0 1 1 0 0)
+def X : View C := views C (row 0 1 0 1 0 1 0 1) (row 0 0 0 0 1 1 1 1)
+def intro : Path (On (El A) (CellQ V)) (fun x => cellUnit V x) (fun x => cellPair V x x) := refl
+def etaCell : Path (On (CellQ V) (CellQ V)) (fun q => cellPair V (frontOf q) (rearOf q)) (fun q => q) := refl
+def leftUnit : Path (On (El A) (On (Step A W) (CellQ W))) (fun x f => bindCell (cellUnit V x) f) (fun x f => useStep f x) := refl
+def rightUnit : Path (On (CellQ V) (CellQ V)) (fun q => bindCell q (unitStep V)) (fun q => q) := refl
+def assoc : Path (On (CellQ V) (On (Step A W) (On (Step B X) (CellQ X)))) (fun q f g => bindCell (bindCell q f) g) (fun q f g => bindCell q (thenStep f g)) := refl
+def directions : Path (On (CellQ V) (On (Step A W) (CellQ W))) (fun q f => bindCell q f) (fun q f => cellPair W (frontOf (useStep f (frontOf q))) (rearOf (useStep f (rearOf q)))) := refl
+def identityA : Arrow A A := arrowOf A A (row 0 1)
+def mapId : Path (On (CellQ V) (CellQ V)) (fun q => mapCell q V identityA) (fun q => q) := refl
+def mapComp : Path (On (CellQ V) (On (Arrow A B) (On (Arrow B C) (CellQ X)))) (fun q f g => mapCell (mapCell q W f) X g) (fun q f g => mapCell q X (afterArrow g f)) := refl
+def mapViaBind : Path (On (CellQ V) (On (Arrow A B) (CellQ W))) (fun q f => mapCell q W f) (fun q f => bindCell q (pureStep W f)) := refl
+def respectInputs : Path (On (Step A W) (CellQ W)) (fun f => bindCell (classOf V 2) f) (fun f => bindCell (classOf V 3) f) := refl
+def respectSteps : Path (On (CellQ V) (CellQ W)) (fun q => bindCell q (steps A W (row 0 4))) (fun q => bindCell q (steps A W (row 1 5))) := refl
+def liftBeta : Path (On (Lift V W) (CellQ W)) (fun h => applyLift h (classOf V 4)) (fun h => applyLift h (classOf V 5)) := refl

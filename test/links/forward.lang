@@ -1,0 +1,4 @@
+def r : Codebase := codebase "https://github.com/o/r"
+def s : Codebase := codebase "https://github.com/p/r"
+def bad : Path Codebase r s :=
+  refl

@@ -7,6 +7,7 @@
 #include "front/recheck.h"
 #include "kernel/kernel.h"
 #include "store/store.h"
+#include "rom.h"
 
 #define STORE_SLOTS 8192
 #define PROFILE_SLOTS 4096
@@ -15,7 +16,8 @@
 #define RECORD_LIMIT (16u << 20)
 #define TERM_LIMIT (1u << 18)
 #define STORE_DEPTH 1000
-#define RULES 1
+#define RULES ROM_RULES
+#define RECORD_VERSION ROM_RECORD
 #define RECORD_HEADER 13u
 
 typedef enum { KIT = 1, KERNEL = 2 } Profile;
@@ -61,6 +63,7 @@ typedef struct {
   Arena arena;
   Diag diag;
   Machine domain;
+  Machine checked_kernel;
   DeclList prefix;
   Slot *slots; /* IDs start at 1. Slot 0 is absent. */
   int count, focus, root;
@@ -70,6 +73,8 @@ typedef struct {
   const char *source;
   const char *request;
   char *answer;
+  const uint8_t *binary;
+  size_t binary_size;
 } Store;
 
 void *space(Store *s, size_t size);
@@ -97,6 +102,8 @@ int valid_name(Store *s, Profile p, const char *name);
 int register_slot(Store *s, Slot *slot);
 int start_context(Store *s);
 int check_all(Store *s);
+int source_key(Store *s, const DeclList *ds, const char *entry, uint8_t key[32]);
+int target_command(Store *s, int count, char **args);
 int propose(Store *s, int count, char **args);
 
 #endif

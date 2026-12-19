@@ -1,0 +1,2 @@
+def bad : LinkBytes :=
+  "https://github.com/a/r"

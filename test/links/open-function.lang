@@ -1,0 +1,2 @@
+def bad : (r : Codebase) ->
+  Issues r := fun r => issuesOf r

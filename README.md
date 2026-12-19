@@ -2,18 +2,30 @@
 
 Does the issues link a reviewer pasted belong to this repository?
 
-For a codebase link `r`, the planned operation `issuesOf r` returns a
-value of type `Issues r`. A link for a fork has a different index.
-The first planned end-to-end case pairs `r` with a finite table of
-issue records for `Issues r`. One address token selects a record.
-A transformer in a GGUF file emits its bytes and stops.
+For a codebase `r`, `issuesOf r` returns a value of type `Issues r`.
+`parseIssues r` checks the pasted link. A fork with the same suffix
+gives `err wrongRepo`. All checks use local bytes. A link gives no
+evidence of existence, access or service state.
 
-**S3** stores checked definitions in [one SQLite file](docs/STORE.md).
+**S7** compiles a [bounded issue snapshot](docs/LOOKUP.md) at that
+collection into [one integer ROM layer](docs/WEIGHTS.md).
+The checker reads the stored weights, computes every prediction
+through stop and checks a separate certificate. It uses only
+local inputs.
+
+The S6 machine works at the same
+collection. SELECT, COUNT and EMIT return the selected bytes and
+one stop. The checker compares every trace with a separate reading
+of the table. It retains [codebases and collections](docs/LINKS.md),
+[finite cells](docs/CELLS.md), their duals and two monoid actions.
+It stores checked definitions in [one SQLite file](docs/STORE.md).
+Use a new file for record version 2 and checking rules 5.
 It retains the [finite proof kernel](docs/KERNEL.md) and
 [checks before execution](docs/SAFETY.md) for the TinyCC inventory kit.
 The two profiles are separate. The compiler refuses the original
-overflow examples. GitHub links, weight generation and execution proofs
-remain planned. See the [specification](SPEC.md) and [host probes](probe/CAPABILITY.md).
+overflow examples. GGUF output and execution proofs remain
+open. See the [specification](SPEC.md)
+and [host probes](probe/CAPABILITY.md).
 
 ## When to use petition-lang
 
@@ -21,10 +33,12 @@ remain planned. See the [specification](SPEC.md) and [host probes](probe/CAPABIL
 |---|---|
 | Check and evaluate a small typed program today | Run the inventory sample below. |
 | Compute dependent transport | Run the [kernel example](test/kernel/computation.lang). |
+| Compute with a quotient and both observations | Run the [cell example](examples/cells.lang). |
 | Change a definition and check its callers | Use a [checked transaction](docs/STORE.md). |
 | Compare safe and refused arithmetic | Use [bounded calls](examples/bounded.lang) and [unrestricted entries](examples/entries.lang). |
-| Check a GitHub collection link | Review the [link laws](SPEC.md#6-core-operations) for S5. |
-| Compile a table to weights | See [the machine and target](SPEC.md#7-machine-target-and-proofs) for S6 to S8. |
+| Check a GitHub collection link | Run the [link example](examples/links.lang) and [laws](test/links/laws.lang). |
+| Check a local lookup trace | Run the [lookup example](examples/lookup.lang) below. |
+| Compile a table and check its certificate | Use the [standalone commands](#check-standalone-weights). |
 
 ## Try the sample
 
@@ -53,6 +67,66 @@ build/langc eval test/kernel/computation.lang image
 The result is `point (fiber 18 2) 1`. A checked bijection moves
 point 0 of fibre 17 to point 1 of fibre 18. The proof report and
 inventory JSON cannot run a transformer.
+
+## Check a finite structure
+
+```sh
+build/langc check examples/cells.lang
+build/langc eval examples/cells.lang answer
+build/langc eval test/finite/monad.lang assoc
+```
+
+The example gives `cell (fiber 41 2) 1 0`. The last two numbers
+are the forward and reverse readings. The associativity check gives
+`refl 1024 cases`. Run `make check-finite` for the focused tests.
+
+## Check a collection
+
+```sh
+build/langc check test/links/laws.lang
+build/langc eval examples/links.lang links
+build/langc eval examples/links.lang forkResult
+```
+
+The first evaluation gives three links for `acme/shop`. The
+suffixes are `/issues`, `/discussions` and `/pulls`. The second
+evaluation gives `err wrongRepo`. Run `make check-links` for the
+focused tests. Keep snapshots and fetching separate.
+
+## Check a lookup trace
+
+Use the local [three-row table](examples/lookup.lang). It has
+an empty row, a binary row and a four-byte row. Each has a
+distinct token. Choose a fresh destination for the trace.
+
+```sh
+build/langc check examples/lookup.lang
+build/langc eval examples/lookup.lang lookupLaw
+build/langc eval examples/lookup.lang binaryOutput
+build/langc trace examples/lookup.lang snapshot 513 -o build/binary.ptr
+build/langc check-trace examples/lookup.lang snapshot 513 build/binary.ptr
+```
+
+The law gives `refl 3 addresses`. Token 513 gives `output 00ff stop`.
+The first byte is zero. The 85-byte trace records both emissions
+and the final stop. The last command prints `ok`. Run
+`make check-lookup` for the focused checks. No model runs.
+
+## Check standalone weights
+
+Use two new paths. The table name selects the checked program.
+
+```sh
+build/langc weights examples/lookup.lang snapshot -o build/example.ptw
+build/langc certificate examples/lookup.lang snapshot build/example.ptw -o build/example.ptc
+build/langc check-weights examples/lookup.lang snapshot build/example.ptw build/example.ptc
+```
+
+The first file has 5,559 bytes. The second has 236 bytes. The
+last command checks nine predictions over all three addresses
+and prints `ok`. Run `make check-weights` for the focused gate.
+See [the guest laws](test/weights/laws.lang) and
+[store commands](docs/WEIGHTS.md#commands-and-store).
 
 ## Store an inventory
 

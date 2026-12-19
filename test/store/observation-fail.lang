@@ -1,0 +1,2 @@
+def change : Equiv Base Other := iso Base Other 0 1
+def deck : View Base := views Base (row 0 0 0 0 1 1 1 1) (row 0 1 0 1 0 0 1 1)

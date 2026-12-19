@@ -1,17 +1,29 @@
 # Refusal before execution
 
 The [safety condition](../SPEC.md#safety-condition) applies to each
-public entry on its full input domain. This page describes the S2
-implementation. The [proof profile](KERNEL.md) and the inventory kit
-share a file reader and a decision boundary. They have separate rules.
-Neither can publish a model or machine certificate.
+public entry on its full input domain. The [kernel](KERNEL.md) and
+the inventory kit share a file reader and a decision boundary.
+They have separate rules.
+Only a checked issue table can select the [standalone layer](WEIGHTS.md).
 
 ## One decision
 
 1. Read the whole source within the cap. Resolve earlier declarations.
    Check each type before its body. Check family indices and universes.
    Refuse an unknown name, incomplete case, axiom or recursive definition.
-2. In a proof file, check every judgment and prepare its report.
+2. In a kernel file, check every judgment and prepare its report.
+   For a [finite structure](CELLS.md), check its indices, every table
+   entry and the complete laws before use. Reject an unknown bound.
+   Compute on classes with checked observations only.
+   For [links](LINKS.md), check each occupied field and the exact
+   index. A quoted input is a slice of the bounded source. Check
+   its byte length before decoding it or allocating a link result.
+   Use the structural proof only after its finite checks pass.
+   For [lookup](LOOKUP.md), check the separate table at its exact
+   index. Check all addresses against the independent row scan.
+   Reject a missing case, invalid trace or insufficient capacity.
+   For `romOf`, reserve the [bounded work](WEIGHTS.md#guest-judgments).
+   Check the packed body against every address before retaining it.
    In a kit file, normalize closed definitions with bounded arithmetic.
    Prepare the entire kit document in memory. Inspect non-entry terms
    and types under binders. Prepare a plan for every scalar entry.
@@ -20,9 +32,17 @@ Neither can publish a model or machine certificate.
    an unsafe file cannot override the decision.
 4. `check` prints `ok`. `eval` checks the name, arity and input syntax.
    It reads a checked normal form or runs one scalar plan. `build`
-   publishes the checked bytes. No command opens an output destination
-   before acceptance. The C functions `eval_command` and `json_document`
-   also require the decision.
+   publishes the checked bytes. Both trace commands require a
+   checked table and one valid address token. No command opens an
+   output destination before acceptance. The C functions
+   `eval_command`, `json_document` and `kernel_table` also require
+   the decision.
+5. The [weight commands](WEIGHTS.md#commands-and-store) require
+   the checked source and its resolved entry key. Compute lengths
+   from the table. Verify the route, directory and all codes
+   before performing the integer comparison. Check every prefix
+   through stop. On a refusal leave stdout empty and keep any
+   existing destination. Use a fresh file with `-o`.
 
 For example, [entries.lang](../examples/entries.lang) declares unrestricted
 addition, multiplication and a fold. The first refusal names `addPrice`
@@ -104,11 +124,25 @@ check types and proofs never become executable instructions.
 
 ## Limits
 
-| Checked resource | S2 limit | Failure |
+| Checked resource | Limit | Failure |
 |---|---:|---|
 | Source or embedded domain | 1 MiB each | `IO_SIZE` |
 | Declarations per source | 4,096 | `DECL_LIMIT` |
 | Parser nesting | 1,000 | `PARSE_DEPTH` |
+| Kernel syntax depth | 96 | `K_BOUND` |
+| Kernel operands per form | 12 | `K_ARITY` |
+| Kernel budget per pass | 1,000,000 charged units | `K_BOUND` |
+| Finite comparison inputs and assignments | 4 and 4,096 | `K_BOUND` |
+| Codebase or collection input | 159 or 171 bytes | `tooLong` or `K_LINK` |
+| Owner and repository fields | 1 to 39 and 1 to 100 bytes | `badOwner`, `badRepo` or `K_LINK` |
+| Derived product | 8 leaves and 1,376 logical bytes | `K_BOUND` |
+| Link law prefix | At most 3 parameters in a listed form | `K_FORM` |
+| Issue snapshot | 1 to 32 rows, 0 to 63 bytes per row, 4,404 frame bytes | `K_BOUND`, `K_TABLE` or `K_RECORD` |
+| Address law | One address parameter, all N cases | `K_FORM` or a failed case |
+| Address token | One distinct token from 257 through 65535 | `K_INPUT` or `K_TOKEN` |
+| Context and predictions | B+1 each, at most 64 each | `K_CONTEXT` or `K_PREDICT` |
+| Binary trace | 53+8B bytes, at most 557 | `K_TRACE_SIZE` |
+| Kernel normal form buffer | 4,096 bytes | `K_BOUND` |
 | Application operands in the kit | 64 | `TYPE_ARITY` |
 | Kit elaboration and normalization depth | 512 each | `CHECK_DEPTH` or `EVAL_DEPTH` |
 | Kit reduction budget per file | 500,000 charged steps | `EVAL_FUEL` |
@@ -128,9 +162,23 @@ printer limits, the finite source, arena and output bounds also apply.
 The printer reserves space for its diagnostic abbreviation and the
 string terminator. A truncated normal form cannot pass. The output
 budget includes the final newline and the buffer terminator. Scalar
-display needs at most 20 digits and a newline. In S6 a machine payload
-will need a distinct final stop symbol. No S2 document certifies that
-machine or discharges its stop bound.
+display needs at most 20 digits and a newline.
+
+The [lookup bounds](LOOKUP.md#bounds-and-refusals) apply in addition
+to the kernel limits. First check the complete layout and token map.
+The only memory needed to do this has fixed capacity. The external
+input is one address token. Each live step emits one byte and takes
+one feedback slot or emits stop and halts. A record of length L
+uses L+1 predictions including stop. The last step does not read a
+payload byte or add a context slot. There is no continuation from
+halt. The proof uses the length and the checked transition rules.
+
+Read at most the required trace size plus one byte to detect excess
+input. Use only offsets from the checked table. Check feedback and
+both padding regions. A failed source blocks both trace commands.
+An invalid address also prevents a file read or write for the trace.
+Write a trace only after all checks pass. As for `build`, this does
+not promise recovery from an I/O error during a successful write.
 
 The JSON writer emits exact decimal integers. A consumer must preserve
 unsigned 64-bit numbers. Conversion to a binary floating-point number
@@ -138,6 +186,14 @@ can lose precision. The regression test compares the original bytes.
 A parser success alone cannot establish integer equality.
 
 ## Diagnostics and limits of the argument
+
+The boundary parser returns a `Parsed` value at its declared type.
+It can report a length, syntax, kind or repository error. A bad
+membership claim gives `K_LINK`. An input at the wrong index gives
+`K_TYPE`. A wrong source for a move gives `K_TRANSPORT`. A false
+endpoint gives `K_ENDPOINT`. A symbolic branch that cannot be
+decided in this fragment gives `K_BOUND`. In each refusal the whole
+source fails, even if the user asks for an earlier definition.
 
 An unsafe source returns exit 1 with empty stdout. The diagnostic gives
 a code, definition, line, column and cause where available. A domain
@@ -157,6 +213,7 @@ interpreter, encoding, arena and publication code. The platform must
 implement the specified integer operations and supply the checked
 resources. External faults include failed writes and loss of resources.
 There is no recovery guarantee for an I/O failure during an accepted
-write. A source refusal occurs before any such write. No weight
-realization is admitted. Later targets must check their own arithmetic,
-routing, encoding, totality and exactness on every allowed input.
+write. A source refusal occurs before any such write. Only
+[integer profile 1](WEIGHTS.md#integer-calculation) has a weight
+check. Later targets must check their own arithmetic, routing,
+encoding, totality and exactness on every allowed input.

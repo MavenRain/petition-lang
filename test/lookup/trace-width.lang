@@ -1,0 +1,7 @@
+def r : Codebase := codebase "https://github.com/a/x"
+def c : Issues r := issuesOf r
+def t : IssueTable c 1 0 := tableOf c 1 0 "PIT1/1/1|https://github.com/a/x/issues|0100010100"
+def a : Address t := address t 257
+def bad :
+  Prod (Trace a) (Prod (Trace a) (Trace a)) :=
+  pair (runTrace a) (pair (runTrace a) (runTrace a))

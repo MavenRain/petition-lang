@@ -1,0 +1,1 @@
+def bad : TwistLaw (fun x => tjoin x (rev x)) (fun x => target) := refl

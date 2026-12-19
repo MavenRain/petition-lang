@@ -1,5 +1,512 @@
 # Validation
 
+## S7 checks, 2026-12-18 UTC
+
+Use the [tools in PIN](../PIN) and a fresh database. Run from
+the repository root. The gate includes the [S6 controls](#s6-checks-2026-12-18-utc)
+and the [standalone profile](WEIGHTS.md). These are the commands.
+
+```sh
+make -B check TCC=clang CC=clang
+make -B check TCC=tcc CC=clang
+make -B check 'HOST=clang -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all' CC=clang
+```
+
+Use `make -B check-clang check-weights TCC=tcc CC=clang` for the
+focused checks. Measure the complete gates with `/usr/bin/time -l`.
+These single observations include compilation and all tests on
+one arm64 Mac. The [bounds](WEIGHTS.md#bounds) give the argument
+for termination.
+
+| Build | Seconds elapsed | Maximum resident bytes |
+|---|---:|---:|
+| Clang | 73.02 | 51,757,056 |
+| TinyCC | 83.65 | 150,306,816 |
+| Clang with both sanitizers | 556.17 | 238,469,120 |
+
+All three gates returned 0. The strict run reported no sanitizer
+diagnostic. The [S6 results](#s6-checks-2026-12-18-utc) below
+describe the previous rules.
+
+### Before implementation
+
+- The S6 gates passed with both builds. The closed file with 107
+  definitions reproduced both stored hashes. The rules 5 reader
+  refused a new copy of that rules 4 file with `STORE_VERSION`
+  and no stdout. Schema 1 and PTN version 2 stay fixed.
+- The [format and rules](WEIGHTS.md), guest laws, invalid inputs
+  and independent C checks came first. The old checker refused
+  `block` in [laws.lang](../test/weights/laws.lang) with `K_FORM`
+  at 6:13. Store import refused it at 6:1-6:4. The C test needed
+  `rom.h`. The initial CLI gate reported 113 failures in 161
+  commands. No law changed to accept a bad endpoint.
+- A separate link test found that the reader needed the writer's
+  header function. The writer now assembles the certificate. The
+  [reader test](../test/weight_reader.h) now links without the
+  compiler, issuer or store codec. It constructs the entry record
+  and its two dependency keys independently. A second test first
+  lacked the body length. It now compares all 40,494 body bytes
+  at the largest table with the external weight bytes.
+- Clang static analysis flagged an extra read after a failed or
+  short read. The reader now tests for excess after a full read.
+  A second analysis of the eight driver, store, kernel and profile
+  files gave no diagnostics.
+- Importing the S7 laws after all 107 earlier declarations exposed
+  a binder that hid the global `a` from computation.lang. The
+  checker refused the edit with `K_SCOPE` at 7:14. The fresh copy
+  kept its original hash. Renamed the address binder to `romAddr`
+  throughout that path. Its type, quantifier and endpoints are
+  unchanged up to this renaming.
+
+### Stored calculation
+
+- [Guest checks](../test/weights/laws.lang) keep the full trace,
+  output, terminal state, first position, symbol and state in one
+  indexed path at every address. The binary example checks both
+  octets and the stop at their exact positions. The
+  [dependent family](../test/weights/transport.lang) includes a
+  square and reverse transport. A wrong table, wrong source of a
+  move and false last case give `K_TYPE` at 8:33, `K_TRANSPORT` at
+  9:41 and `K_ENDPOINT` at 9:18.
+- The [C profile checks](../test/weights.c) build expected cuts,
+  coefficients and cases from fresh input data. They cover every
+  N from 1 through 32 and B from 0 through 63, all 256 byte values,
+  empty and full rows, the 4,404-byte frame, adjacent invalid sizes
+  and the full 16-bit token domain. On four fixtures a separate
+  calculation expands the masked matrices and computes scores.
+  The totals are 30,028,770 checks, 2,053 tables, 33,860 addresses
+  and 100,485 predictions. These counts describe the fixtures.
+  Each accepted artifact requires its own complete check.
+- All 5,874 malformed cases failed. They include every shorter
+  length of both files for a two-row fixture. The tests change
+  the program, frame, route, limits, map, version, arithmetic,
+  tensor identifiers, cuts, masks, shapes, signs, stop, padding
+  and individual case fields. They recompute the digest on weight
+  changes to test more than hash comparison.
+- The [CLI](../test/weight_cli.h) ran 221 commands with 16 source
+  refusals. Source failures precede file reads and writes. The
+  checks require empty stdout, stable diagnostics, no creation
+  and no change to a prior destination. They cover missing inputs,
+  stream errors and input aliases. The three-row example gives a
+  5,559-byte PTW and a 236-byte PTC with nine predictions.
+- The [store](../test/weight_store.h) ran 77 commands with 33
+  expected refusals. It checked alpha identity, rename, the
+  external pair, changes with identical PIT bytes, stale or opaque
+  links, trigger changes and rollback of all six tables. A failed
+  law gives the path `romTable -> request -> byteLaw`. A successful
+  table edit checked six bodies, one test, one contract and two
+  proofs. The largest pair used 65,294 bytes. The final prediction
+  used position 63. An extra byte made the link unusable.
+- The two builds moved fresh closed databases with 94 definitions
+  through S5 and 107 through S6. The second move also carried the
+  certified S7 pair. Both returned the file command bytes, including
+  after rename. A copy of the rules 5 file failed with
+  `STORE_VERSION` on the saved rules 4 build. The host stayed the
+  same. Cross-host transfer, power loss and recovery remain open.
+- The joint store test also imports the eight S7 declarations.
+  At 115 slots, `snapshot` and `romTable` have the same content
+  key. Each needs its own link. Both keep the same bytes on an
+  alpha edit and a rename. Changing one dependency later revokes
+  the affected link and keeps the other one valid.
+- A separate local C audit of the saved example linked only the
+  reader, layer, S6 input and trace code and hash. TinyCC and
+  sanitized Clang both refused all 44,472 single-bit changes to
+  PTW with a refreshed digest. They also refused all 1,888
+  single-bit changes to PTC. At each of the nine live positions
+  the audit tried all 511 other nine-bit codes. It updated the
+  result and the next feedback for byte substitutions. There
+  were 2,295 `W_WINNER`, 774 `W_STOP` and 1,530 `W_SYMBOL`
+  refusals. The unchanged pair passed before and after this
+  audit. These counts are separate from `make check`.
+
+### Kernel costs
+
+| Source | Work | Report bytes | Arena bytes |
+|---|---:|---:|---:|
+| [Layer laws](../test/weights/laws.lang) | 21,659 | 2,250 | 786,432 |
+| [Transport](../test/weights/transport.lang) | 100,213 | 4,918 | 1,184,112 |
+| Full 32 rows, 4,267-byte frame, S6 laws and layer | 887,093 | 5,569 | 1,438,784 |
+| Full 32 rows, 4,404-byte frame, S6 laws and layer | 888,326 | 6,117 | 1,449,744 |
+
+The [C contract](../test/contract.c) keeps the original S6 cases.
+It also checks the last address of each full table with the layer.
+An arena one byte smaller than the measured need gives `OOM`
+and no table or report. The exact size passes. Repeated layer
+construction reaches the work cap with `K_BOUND`.
+
+### Earlier gates
+
+| Slice | CLI commands | CLI refusal fixtures | Store commands | Expected store refusals |
+|---|---:|---:|---:|---:|
+| S2 | 508 | 82 | - | - |
+| S3 | 155 | 17 diagnostics | 235 | 116 |
+| S4 | 313 | 57 | 104 | 65 |
+| S5 | 240 | 43 | 98 | 56 |
+| S6 | 803 | 84 | 85 | 35 |
+
+The extra S5 pair of commands adds a record and then rejects it
+with rule byte 4 and a fresh digest under basis 5. Keep all five
+S5 replays, seven S4 replays, five S6 replays and both S3 readers.
+The original total is 70. The swap gives point 1 of fibre 18
+from point 0 of fibre 17. Both overflow controls keep empty
+stdout. The S6 check retains 10,571,010 comparisons, 2,050 tables,
+33,856 addresses, 557,907 predictions and 13,368 trace bit changes.
+
+Trust the [bounded implementation](WEIGHTS.md#commands-and-store),
+the S6 scan, the store and the local tools. This gives no model
+run, GGUF route, cryptographic proof or general soundness result.
+
+## S6 checks, 2026-12-18 UTC
+
+Use the [tools in PIN](../PIN). All three forced gates returned 0
+on one arm64 Mac. Each command recompiles the program and tests.
+
+```sh
+make -B check TCC=clang CC=clang
+make -B check TCC=tcc CC=clang
+make -B check 'HOST=clang -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all' CC=clang
+```
+
+Run `make -B check-clang check-lookup TCC=tcc CC=clang` for the
+focused checks and strict syntax gate. The following measurements
+use `/usr/bin/time -l`. They include compilation. They are single
+observations. The termination argument uses the [bounds](LOOKUP.md#bounds-and-refusals).
+
+| Build | Seconds elapsed | Maximum resident bytes |
+|---|---:|---:|
+| Clang | 43.42 | 49,545,216 |
+| TinyCC | 46.97 | 137,756,672 |
+| Clang with both sanitizers | 818.55 | 247,431,168 |
+
+The sanitizer gate reported no fault. Clang static analysis emitted
+no diagnostics for 13 C files in the driver, lookup, kernel and store.
+
+### Lookup evidence
+
+- The [input and trace rules](LOOKUP.md) preceded implementation.
+  Before S6, the checker refused `snapshot` in the [example](../examples/lookup.lang)
+  with `K_FORM` at 4:16. The store refused `snap` in the [edit
+  fixture](../test/store/lookup.lang). The new C interface tests
+  lacked the machine header and checked table accessor. The first
+  CLI run had 213 failures. The new transport fixture also used a
+  reserved declaration name. Renamed that path to `issuePath`.
+  The initial constructor name `stop` conflicted with the original
+  algebra example. Checked the new laws with `stopAt` before
+  introducing it. Kept the original program and all endpoints.
+- The [guest laws](../test/lookup/laws.lang) check the first step
+  at all addresses and a complete binary run. The example also
+  checks the output, terminal state and complete trace in one
+  indexed path for every address. The [transport cases](../test/lookup/transport.lang)
+  use exact changing families, products and a square. A false
+  last case and a field fixed at the first address both fail.
+- The [independent C test](../test/lookup.c) builds the expected
+  rows from source values. It checks every N from 1 through 32
+  with every B from 0 through 63. It also checks two full tables
+  with short and maximum names. It covers all 256 bytes and all
+  65,536 possible two-byte inputs to one token map. It ran
+  10,571,010 checks on 2,050 tables, 33,856 addresses and 557,907
+  predictions. Empty and 63-byte records stop on predictions
+  1 and 64. The maximum frame has 4,404 bytes.
+- Each single-bit change in three 557-byte traces failed, 13,368
+  changes in all. The tests include truncation at each offset,
+  extra data, invalid initialization, position, index, feedback,
+  payload and padding. They check early, missing, late and
+  repeated stop and a request to resume a halted state.
+- The [CLI suite](../test/lookup_cli.h) ran 803 commands with 84
+  refusal fixtures and zero failures per gate. It checks all
+  addresses of two 32-row programs against the generated bytes.
+  It tests the raw file and guest literal readers. A bad source
+  blocks access to an earlier valid table. Check the diagnostic,
+  empty stdout and absent or unchanged output. Work, normal form
+  and document limits each gave `K_BOUND` at a distinct site.
+  The [example](../examples/lookup.lang) has a 79-byte snapshot.
+  The host SHA-256 agreed with the displayed label. Token 513
+  gave `output 00ff stop`. Its 85-byte trace agreed on stdout
+  and disk. `check-trace` accepted it.
+
+The [C interface checks](../test/contract.c) recorded these costs.
+The arena column counts reserved chunk payload bytes. On both
+full tables the exact recorded capacity succeeds. One byte less
+gives `OOM`, no table and no report. A later false proof also
+prevents publication.
+
+| Input | Work units | Report bytes | Arena bytes |
+|---|---:|---:|---:|
+| Three-row example | 25,211 | 3,887 | 671,024 |
+| Step laws | 14,507 | 4,073 | 674,912 |
+| Transport | 21,891 | 6,794 | 812,624 |
+| Store edits | 12,158 | 2,713 | 524,288 |
+| Stored trace | 8,589 | 2,148 | 458,752 |
+| 32 full rows, 4,267-byte frame | 676,954 | 557 | 1,367,328 |
+| 32 full rows, 4,404-byte frame | 678,187 | 1,105 | 1,378,288 |
+
+### Lookup records and earlier gates
+
+The [lookup transaction suite](../test/lookup_store.h) ran 85
+commands with 35 expected failures and five full replays. It
+compares all six relations on rollback. Changing binder names or
+renaming a binding preserved keys. Changing order, token, length,
+payload, B or N reached eight definitions. The coordinated
+repository edit reached ten. Each rechecked four proofs, one
+test and one contract. A false endpoint gave `K_ENDPOINT` at
+`requireBytes` 12:3. Changing only a different row gave
+`K_TRACE_INDEX` at `savedTrace` 7:3 after rename. The stored
+trace kept its exact source bytes. A target still gave `STORE_TARGET`.
+
+Before changing rules, built a fresh S5 file with 94 definitions.
+Rules 4 refused that rules 3 file with `STORE_VERSION` and empty
+stdout. Its hash stayed the same. The record tests reject older
+rules and versions. For S6, TinyCC stored inventory, computation,
+cells, links and lookup, 107 definitions. Clang verified the
+closed file, renamed a binding and closed it. TinyCC reopened and
+verified it. Each move preserved the file hash. There was no
+journal, WAL or shared memory file. Both builds ran on one Mac.
+Transfer between hosts and recovery after power loss remain open.
+
+| Suite per build | CLI commands | SQL commands | Other checks |
+|---|---:|---:|---|
+| S2 | 508 | - | 82 refusal fixtures, 13 golden examples |
+| S3 | 155 | 235 | 17 diagnostics, 116 expected SQL failures, 2 reader observations |
+| S4 | 313 | 104 | 57 refusal fixtures, 65 expected SQL failures, 7 replays |
+| S5 | 240 | 96 | 43 refusal fixtures, 55 expected SQL failures, 5 replays |
+
+Inventory still gives 70 and nine instances. The swap sends point
+0 of fibre 17 to point 1 of fibre 18. The overflow controls refuse
+`addPrice` at 2:76 and `big` at 2:35 with empty stdout. Existing
+destinations retain their bytes. Absent ones stay absent. Rename
+used 118 SQLite VM steps, one change and no full scan or reference
+read at 0, 1, 32 and 1,024 callers. The collision, rollback and
+reader checks passed. The finite checks retained 2,520 presentations,
+both observations, actions, work and output refusals. The link tests
+retained all 256 byte choices at 36 sites and 15,600 layouts.
+
+Trust the parser, kernel, bounds, C arithmetic, byte and hash code,
+the machine and reference scan, storage, SQLite and host I/O.
+These checks give no general soundness or security result. There
+is no weight certificate checker. A checked reference trace gives
+no evidence about inference or a cryptographic proof.
+
+## S5 checks, 2026-12-18 UTC
+
+Use the [tools in PIN](../PIN). Each forced gate returned 0 on one
+arm64 Mac. Use a new scratch directory for each store test.
+
+```sh
+make -B check TCC=clang CC=clang
+make -B check TCC=tcc CC=clang
+make -B check 'HOST=clang -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all' CC=clang
+```
+
+For the focused tests use `make -B check-links TCC=tcc CC=clang`.
+The full gate includes the byte, CLI, C interface and store checks.
+These single measurements from `/usr/bin/time -l` include compilation.
+
+| Build | Wall time in seconds | Maximum resident size in bytes |
+|---|---:|---:|
+| Clang | 30.69 | 55,164,928 |
+| TinyCC | 25.21 | 122,617,856 |
+| Clang with both sanitizers | 229.46 | 242,155,520 |
+
+The sanitizer gate reported no fault. Static analysis first flagged
+a layout result and the separate kit fold checks. Make success
+explicit before reading the layout. Require the inferred type at
+the fold checks. The existing `val_is` also checks for null.
+The final Clang analysis emitted no diagnostics for the 15 C files.
+
+### Link judgments
+
+- Before the checker changes, the [guest laws](../test/links/laws.lang)
+  failed at `Codebase`. A quoted example and the first link import
+  failed with `LEX_CHAR`. The byte test lacked the new interface.
+  During integration the old kit string fixture detected a changed
+  diagnostic. It still requires `LEX_CHAR`. The kit refusal comes
+  after the lexer and the parser, so their refusals come first. A
+  quote without an end gives `LEX_QUOTE`. The two output failures
+  now identify the specific limit.
+- The eight guest laws use the [structural proof](LINKS.md#structural-checks).
+  Check parse after render at the codebase and at the exact product
+  of three indexed results. Check the canonical spelling, collection
+  errors, choice of parse arm, projection, dependent path and inverse
+  move. The [substitution cases](../test/links/substitution.lang)
+  include a square and a varying parsed result.
+- The [byte test](../test/links.c) ran 2,884,083 checks. It tries
+  all 256 bytes at each of 36 sites. It checks 15,600 valid length
+  and tag layouts, both case modes, short destinations, both name
+  bounds, the exact prefix and suffixes, and malformed inputs.
+  Minimum and maximum codebase lengths are 22 and 159. The maxima
+  for issues, discussions and pulls are 166, 171 and 165.
+- The [CLI test](../test/s2.c) ran 240 S5 commands. It checked
+  38 [refusal sites](../test/links/expect.txt), a NUL in a
+  membership claim and four generated bounds. The limits were
+  syntax depth, work, report size and normal form size. They gave
+  `K_BOUND` at `3:887`, `229:78`, `1202:26` and `5:189`.
+  Each refusal kept stdout empty. Existing destination bytes
+  stayed unchanged. A missing destination stayed absent.
+  The [C interface](../test/contract.c) also rejects publication
+  of an earlier link if a later dependent law fails.
+
+All three builds gave these costs per successful kernel pass.
+The arena column counts chunk payloads for the domain, source
+syntax and checked program. It excludes the input buffer.
+
+| Source | Work units | Report bytes | Arena bytes |
+|---|---:|---:|---:|
+| examples/links.lang | 5,667 | 3,560 | 531,600 |
+| test/links/laws.lang | 133,501 | 2,540 | 727,232 |
+| test/links/boundaries.lang | 9,327 | 5,828 | 573,520 |
+| test/links/parse.lang | 3,145 | 1,745 | 524,288 |
+| test/links/substitution.lang | 5,817 | 2,907 | 524,288 |
+
+### Link records and earlier checks
+
+- The [transaction tests](../test/transactions.c) ran 94 S5
+  commands with 54 expected failures and five full file replays.
+  The kernel, cell and link examples gave 85 definitions together.
+  The decoder refused an old record version, an old rule number,
+  incorrect lengths and an embedded quote even with matching keys.
+  A legal record with a whole dot segment failed at the grammar.
+  A parser error with a NUL in its input survived replay.
+- In the ten-slot [edit test](../test/store/links.lang), binder
+  changes and rename kept all keys and callers. A case-only edit
+  changed six keys. The coordinated repository change replaced
+  seven keys. Only three old certificate links remained.
+  The [invalid edit](../test/store/link-failure.lang) gave
+  `K_TYPE` at `linkPath: 2:4-2:12` in `test/store/link-alpha.lang`.
+  The path was `project -> routeTo -> linkPath`. All six relations
+  matched the prior state after rollback. Failed proof and
+  obligation edits also rolled back.
+- Before S5 the two builds checked a fresh 78-slot rules 2 file.
+  Rules 2 refused rules 1. Rules 3 refused that closed rules 2
+  file with `STORE_VERSION` and empty stdout. Its digest stayed
+  fixed. With the new records, TinyCC wrote 94 slots including
+  the inventory. Clang verified the file and renamed `stock` to
+  `stockList`. TinyCC verified it again. The digest matched across
+  each closed move. The `tickets` and `trips` keys and the eight
+  callers of `project` stayed fixed. The target requests for
+  `tickets` and `image` gave `STORE_TARGET`. There is no weight
+  certificate checker.
+- S4 retained 313 CLI commands, 57 refusal fixtures, 104 SQL
+  commands, 65 expected failures and seven full replays. Both
+  observations, the 2,520 valid binary presentations, the
+  continuation, probe, action and monoid checks passed.
+- S3 retained 155 CLI commands, 17 diagnostic checks, 235 SQL
+  commands, 116 expected SQL failures and two reader observations.
+  Query, collision and rollback checks passed. At 0, 1, 32 and
+  1,024 callers the rename used 118 VM steps and changed one row.
+  No full scan or read of `refs` occurred.
+- S2 ran 506 commands with 82 refusals and 12 golden reports.
+  Inventory gave 70. Point 0 of fibre 17 moved to point 1 of
+  fibre 18. The original overflow refusals at `2:76` and `2:35`
+  kept stdout empty and preserved destinations. All 155 bijections,
+  727 point transports and 414 scalar calls passed.
+
+All moves were on the same machine. Cross-host transfer, power
+loss and recovery remain open. See [the trust boundary](LINKS.md#limits-and-trust).
+The gate gives no general soundness or security result.
+
+## S4 checks, 2026-12-18 UTC
+
+Run each gate from the repository root. The [host](../PIN) was one
+arm64 Mac. Each command forced a rebuild and returned 0.
+
+```sh
+make -B check TCC=clang CC=clang
+make -B check TCC=tcc CC=clang
+make -B check 'HOST=clang -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all' CC=clang
+```
+
+The focused command is `make -B check-finite TCC=tcc CC=clang`.
+It runs the finite part of the CLI and transaction tests and the
+whole C contract test. The full gate includes these cases.
+
+| Build | Wall time in seconds | Maximum resident size in bytes |
+|---|---:|---:|
+| Clang | 20.64 | 49,545,216 |
+| TinyCC | 22.65 | 114,049,024 |
+| Clang with both sanitizers | 209.70 | 237,355,008 |
+
+These are single observations from `/usr/bin/time -l`. They include
+compilation and all tests. The sanitizer run reported no fault.
+Clang static analysis also gave no diagnostics on the four new
+kernel files in C, kernel.c, term.c, twist.c, cube.c, and the store
+files db.c, program.c and codec.c.
+
+### Finite evidence
+
+- Before implementation the old checker refused `View` with
+  `K_FORM`. Substitution into paired execution observations failed
+  with `K_TWIST`. The old store refused the first presentation.
+  The [guest example](../examples/cells.lang) now computes the class
+  (1,0) at fibre 41. Transport back gives (0,1) at fibre 40.
+- The [CLI tests](../test/s2.c) ran 313 finite commands. They cover
+  54 [listed refusals](../test/finite/expect.txt) with exact codes
+  and sites and three generated bounds on syntax, work and output.
+  Check, eval and build agree. Each refusal gives exit 1 and empty
+  stdout. A previous destination keeps its bytes. A missing one stays
+  absent. The [law files](../test/finite/) include 1,024 assignments
+  for each associativity law and a 4,096-assignment lift comparison.
+- The [C tests](../test/contract.c) checked all 2,520 balanced
+  presentations and 20,160 positions. At one nonuniform ordering
+  they compared all 64 raw continuations on eight inputs. Of all
+  256 binary probes, 16 descended and 240 failed. The tests read
+  both dual outputs for every passing row and position.
+- For the two-element carrier they checked all 16 product tables,
+  both proposed units and four possible twist rows. Four passed,
+  112 failed the monoid laws and 12 failed the twist. Cyclic
+  examples of sizes 1 through 6 checked 91 products. The guest
+  also checked the six permutations and the absorbing projection.
+
+The C test measured these successful kernel passes. The arena column
+counts allocated chunk payloads. This includes space for the parsed
+input and domain. It excludes headers and the separate source buffer.
+The [bounds](CELLS.md#bounds-and-trust)
+apply to each pass. Both compilers gave the same values.
+
+| Source | Work units | Report bytes | Arena bytes |
+|---|---:|---:|---:|
+| examples/cells.lang | 7,572 | 4,741 | 636,448 |
+| test/finite/monad.lang | 75,437 | 2,699 | 1,716,048 |
+| test/finite/dual.lang | 125,641 | 3,686 | 1,737,568 |
+| test/finite/action.lang | 41,251 | 5,754 | 973,936 |
+| test/finite/interval.lang | 10,036 | 408 | 524,288 |
+| test/finite/varying.lang | 290,295 | 3,864 | 4,343,728 |
+| test/finite/projection.lang | 4,828 | 2,223 | 524,288 |
+
+### Storage and prior gates
+
+- The [SQL tests](../test/transactions.c) added 104 finite commands
+  with 65 expected failures and seven full file replays. They also
+  check both examples together. The first combined run detected a
+  binder that hid the earlier definition q. The example now uses a
+  fresh name. All 69 kernel definitions check in one context.
+- Rename and binder changes preserved all ten keys in the observation
+  test. A reverse row edit changed exactly six keys. A failing
+  dependent path rolled back the entire edit. Both the broken
+  product and the valid action that broke its contract rolled back.
+  A change of raw positions with equal output classes changed four
+  source keys. Each affected certificate link was removed.
+- A new rules 2 file held 78 definitions. TinyCC wrote the file.
+  Clang checked it, renamed stock to stockList and closed the file.
+  TinyCC checked it again. The SHA-256 digest matched across each
+  closed move. The stock key survived the rename. The answer key and
+  four callers survived both moves. The old rules 1 scratch file
+  gave `STORE_VERSION`. Target requests for image and answer gave
+  `STORE_TARGET`. No weight certificate checker exists.
+- S3 retained 155 CLI commands, 17 diagnostic checks, 235 SQL commands,
+  116 expected SQL failures and two reader observations. At 0, 1,
+  32 and 1,024 callers, rename took 118 VM steps, no full scan, no
+  reads of refs and one changed row. The import tests still replay
+  18 accepted files and reject 78 imports.
+- S2 retained 82 refusal fixtures. With the new example it ran
+  504 commands and checked 11 golden files. Inventory gave 70.
+  Transport of point 0 at fibre 17 gave `point (fiber 18 2) 1`.
+  The 155 bijections, 727 transported points, 414 scalar calls and
+  the earlier kit and printer tests passed.
+
+The checks cover bounded data on one host. Cross-host transfer,
+power loss and other file locking implementations remain open.
+These results imply no general soundness or security theorem.
+
 ## S3 checks, 2026-12-18 UTC
 
 Run from the root on a host with the SQLite headers and library.

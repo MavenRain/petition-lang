@@ -6,8 +6,12 @@
 #include "front/check.h"
 #include "front/front.h"
 #include "json.h"
+#include "kernel/kernel.h"
 #ifdef PETITION_STORE
+#include <fcntl.h>
+#include <unistd.h>
 #include "store/store.h"
+#include "store/target.h"
 #endif
 
 #define ARENA_LIMIT_BYTES ((size_t)1 << 30)
@@ -15,7 +19,14 @@
 typedef enum {
   CMD_CHECK,
   CMD_EVAL,
-  CMD_BUILD
+  CMD_BUILD,
+#ifdef PETITION_STORE
+  CMD_WEIGHTS,
+  CMD_CERTIFICATE,
+  CMD_CHECK_WEIGHTS,
+#endif
+  CMD_TRACE,
+  CMD_CHECK_TRACE
 } Command;
 
 typedef struct {
@@ -34,14 +45,26 @@ static const struct {
   {"check", CMD_CHECK},
   {"eval", CMD_EVAL},
   {"build", CMD_BUILD},
+  {"trace", CMD_TRACE},
+  {"check-trace", CMD_CHECK_TRACE},
+#ifdef PETITION_STORE
+  {"weights", CMD_WEIGHTS},
+  {"certificate", CMD_CERTIFICATE},
+  {"check-weights", CMD_CHECK_WEIGHTS},
+#endif
 };
 
 static int usage(FILE *err) {
   fputs("usage: langc check PROG\n"
         "       langc eval PROG NAME [ARGS...]\n"
-        "       langc build PROG [-o OUT]\n", err);
+        "       langc build PROG [-o OUT]\n"
+        "       langc trace PROG TABLE TOKEN [-o OUT]\n"
+        "       langc check-trace PROG TABLE TOKEN TRACE\n", err);
 #ifdef PETITION_STORE
-  fputs("       langc --db FILE add|update|rename|query|verify|target [ARGS...]\n", err);
+  fputs("       langc weights PROG TABLE [-o NEW]\n"
+        "       langc certificate PROG TABLE WEIGHTS [-o NEW]\n"
+        "       langc check-weights PROG TABLE WEIGHTS CERTIFICATE\n"
+        "       langc --db FILE add|update|rename|query|verify|certify|target|certificate [ARGS...]\n", err);
 #endif
   return 2;
 }
@@ -83,6 +106,31 @@ static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
       return 1;
     case CMD_BUILD:
       return parse_build_options(argc, argv, opt, diag);
+#ifdef PETITION_STORE
+    case CMD_WEIGHTS:
+    case CMD_CERTIFICATE:
+    case CMD_CHECK_WEIGHTS: {
+      int n = opt->command == CMD_WEIGHTS ? 0 : opt->command == CMD_CERTIFICATE ? 1 : 2;
+      if (n != 2 && argc == 6+n && !strcmp(argv[4+n], "-o")) opt->out_path = argv[5+n];
+      else if (argc != 4+n)
+        return diag_fail(diag,"USAGE",NULL,"choose a table and the required target files");
+      opt->entry = argv[3];
+      opt->args = argv + 4;
+      opt->arg_count = n;
+      return 1;
+    }
+#endif
+    case CMD_TRACE:
+    case CMD_CHECK_TRACE:
+      if (argc < 4) return diag_fail(diag, "USAGE", NULL, "supply a table name");
+      opt->entry = argv[3];
+      opt->args = argv + 4;
+      opt->arg_count = argc - 4;
+      if (opt->command == CMD_TRACE && argc >= 6 && !strcmp(argv[argc-2], "-o")) {
+        opt->out_path = argv[argc-1];
+        opt->arg_count -= 2;
+      }
+      return 1;
   }
   return 0;
 }
@@ -111,6 +159,78 @@ static int write_output(const char *path, const char *text, size_t len, Diag *di
   return count == len && closed == 0 ? 1 : diag_fail(diag, "IO", NULL, "cannot write %s", path == NULL ? "stdout" : path);
 }
 
+static int decimal_token(const char *s, unsigned *token) {
+  unsigned i, x = 0;
+  if (!*s || (*s == '0' && s[1])) return 0;
+  for (i = 0; s[i]; i++) {
+    if (i >= 5 || s[i] < '0' || s[i] > '9') return 0;
+    x = 10*x + (unsigned)(s[i]-'0');
+  }
+  if (x > UINT16_MAX) return 0;
+  *token = x;
+  return 1;
+}
+
+static int trace_command(const Options *opt, const Machine *m, Diag *diag) {
+  int line = 0, col = 0;
+  const LookupTable *t = kernel_table(m, opt->entry, &line, &col);
+  int checking = opt->command == CMD_CHECK_TRACE;
+  unsigned token;
+  LookupError e;
+  LookupState s;
+  if (!t) {
+    diag_fail(diag, "K_TYPE", opt->entry, "supply a checked issue table");
+    if (line) diag_at(diag, line, col);
+    return 1;
+  }
+  if (opt->arg_count != 1+checking || !decimal_token(opt->args[0], &token)) e = LK_INPUT;
+  else e = lookup_select(t, &token, 1, &s);
+  if (e == LK_OK && checking) {
+    uint8_t bytes[TRACE_LIMIT+1];
+    size_t size;
+    int error;
+    const char *path = opt->args[1];
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+      diag_fail(diag, "IO", opt->entry, "cannot open %s", path);
+      return 2;
+    }
+    size = fread(bytes, 1, lookup_trace_size(t->bound)+1, f);
+    error = ferror(f);
+    if (fclose(f) || error) {
+      diag_fail(diag, "IO", opt->entry, "cannot read %s", path);
+      return 2;
+    }
+    e = lookup_check(t, s.address, bytes, size);
+    if (e == LK_OK) return write_output(NULL, "ok\n", 3, diag) ? 0 : 2;
+  } else if (e == LK_OK) {
+    LookupTrace h;
+    e = lookup_run(t, s.address, &h);
+    if (e == LK_OK)
+      return write_output(opt->out_path, (const char *)h.bytes, h.size, diag) ? 0 : 2;
+  }
+  diag_fail(diag, lookup_code(e), opt->entry, "%s", lookup_cause(e));
+  diag_at(diag, line, col);
+  return 1;
+}
+
+#ifdef PETITION_STORE
+static int publish(const char *path, const uint8_t *p, size_t size, Diag *diag) {
+  int fd;
+  ssize_t n;
+  if (!path) return write_output(NULL,(const char *)p,size,diag);
+  /* Never truncate an input, an alias or an earlier artifact. */
+  fd = open(path,O_WRONLY|O_CREAT|O_EXCL,0600);
+  if (fd < 0) return diag_fail(diag,"IO",NULL,"cannot create %s",path);
+  n = write(fd,p,size);
+  if (close(fd) || n < 0 || (size_t)n != size) {
+    unlink(path);
+    return diag_fail(diag,"IO",NULL,"cannot write %s",path);
+  }
+  return 1;
+}
+#endif
+
 static int run(const Options *opt, Arena *arena, Diag *diag) {
   char *text = NULL;
   size_t len = 0;
@@ -125,6 +245,23 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
       return 0;
     case CMD_EVAL:
       return eval_command(&machine, opt->entry, opt->args, opt->arg_count, stdout, stderr);
+    case CMD_TRACE:
+    case CMD_CHECK_TRACE:
+      return trace_command(opt, &machine, diag);
+#ifdef PETITION_STORE
+    case CMD_WEIGHTS:
+    case CMD_CERTIFICATE:
+    case CMD_CHECK_WEIGHTS: {
+      const uint8_t *bytes;
+      size_t size;
+      int status = source_target(arena,&decls,&machine,opt->entry,opt->arg_count,
+                                 opt->args,&bytes,&size,diag);
+      if (status) return status;
+      if (opt->command == CMD_CHECK_WEIGHTS)
+        return write_output(NULL,"ok\n",3,diag) ? 0 : 2;
+      return publish(opt->out_path,bytes,size,diag) ? 0 : 2;
+    }
+#endif
     case CMD_BUILD: {
       const char *doc;
       size_t n;

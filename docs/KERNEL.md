@@ -1,6 +1,10 @@
 # Finite kernel judgments
 
-This is the S2 proof profile of [SPEC section 3](../SPEC.md#3-type-formers-and-kernel).
+These are the cubical rules of [SPEC section 3](../SPEC.md#3-type-formers-and-kernel).
+The [finite rules](CELLS.md) extend this profile in S4.
+The [link rules](LINKS.md) give the bounded layouts and laws in S5.
+The [lookup rules](LOOKUP.md) add the indexed table and trace in S6.
+The [layer rules](WEIGHTS.md#guest-judgments) add `Rom t` in S7.
 Use [computation.lang](../test/kernel/computation.lang) as a complete input.
 
 ```sh
@@ -16,16 +20,19 @@ are part of the type.
 ## Profile and trust
 
 A file whose first declaration has head `U`, `El`, `Equiv`, `Path`,
-`PathP` or `TwistLaw` uses the proof profile. Use one profile per file.
+`PathP`, `TwistLaw`, a finite type, a link type or a lookup type
+uses this profile. For `Prod` inspect the first field. An initial
+law parameter at `Codebase` or `Address t` also selects this
+profile. The checker routes `On` and
+`Together` here to check their use. Use one profile per file.
 The inventory profile has its own [safety check](SAFETY.md) and `Eq`.
 It supplies no evidence for the judgments below.
 
-The kernel checks diagrams of finite sets and bijections. The terms
-below are for proofs. They cannot introduce an executable data type,
-read an inventory value or declare a program operation. S4 must give the
-finite observational quotients, their eliminators and the duals before
-a program can use them. These small sets test the kernel. They do not
-certify a quotient presentation.
+The kernel checks diagrams of finite sets and bijections. Use them
+as indices and proof data. A guest can compute with the two finite
+quotient types in [cells.lang](../examples/cells.lang). Their rules
+require both observation tables and check each elimination. No term
+can read a value in the inventory profile.
 
 Trust the shared [reader and parser](../src/front/front.c), declaration
 and scope checks, the [kernel](../src/kernel/), arena, diagnostics and
@@ -55,6 +62,18 @@ cube. Start with empty lists and the full face.
   which this check does not suffice.
 - The judgment for execution laws has its own binders. There is no
   substitution between `X` and `D`. A path cannot use `rev`.
+- A [structural link law](LINKS.md#structural-checks) extends `G`
+  only for a proof. Its annotation and proof have separate scopes.
+  Check the exact path premise before using discreteness. Check
+  both types and values under substitution. The result can be a
+  proof obligation in the store. It has no application rule.
+- An [address law](LOOKUP.md#guest-judgments) also extends `G` for
+  a proof only. Require a checked table before binding an address.
+  Enumerate the exact token map in row order. In each case form
+  the path with the annotation binder. Check the body with the
+  proof binder. Lift the address under the path coordinate to
+  check the index of every result field. A position of the lookup
+  machine is data at that address. It cannot extend `D` or `X`.
 
 ## Universes and terms
 
@@ -248,7 +267,31 @@ variable and both coordinates. This is the same polynomial test as
 above applied to independent names. The [laws](../test/kernel/execution.lang)
 check endpoints, involution, both De Morgan laws and substitution.
 The [complement test](../test/kernel/complement.lang) must fail.
-The concrete monoid actions belong to S4.
+Substitution extends the environment on its own side of the law.
+It can act on an entire pair of observations. The [finite tests](../test/finite/interval.lang)
+include nested substitution and all 256 assignments to four inputs.
+The [action rules](CELLS.md#monoids-and-actions) use a separate
+involution on a table and a swap on classes. They add no equality
+dimension operations.
+
+## One layer at a fixed table
+
+For a checked table t, `romOf t` constructs and checks the entire
+integer block. Retain the occupied body and the trace of each
+address. Equality converts the full table index and compares
+both coefficient observations. `romTrace m a` requires `m : Rom t`
+and `a : Address t`. Its result is `Trace a`. Use the S6 projections
+for the exact output, terminal state and steps. The
+[address law](../test/weights/laws.lang) compares the weight
+calculation with a separate row scan.
+
+The family along p is `fun i => Rom (at p i)`. Use `moveLookup`
+along the table path. Preserve the discrete body and traces under
+substitution. Check the source index even if the tokens at the
+two tables agree. See the [dependent square](../test/weights/transport.lang).
+The inspection label includes the profile and snapshot digest.
+Only the external check can issue a [certificate](WEIGHTS.md)
+for the resolved program. A layer cannot enter a derived product.
 
 ## Limits and result
 
@@ -257,7 +300,10 @@ four execution variables per observation, eight local truncations per
 fibre, 12 operands per form and syntax depth 96. A file has a budget
 of 1,000,000 kernel work units. Each syntax visit, application read
 and allocation costs at least one. Cells, conversion and face tables
-also charge for their vertices or pairs. The [source and arena limits](SAFETY.md)
+also charge for their vertices or pairs. [Finite checks](CELLS.md#bounds-and-trust),
+[link checks](LINKS.md#limits-and-trust) and [lookup checks](LOOKUP.md#bounds-and-refusals)
+use the same budget.
+The [source and arena limits](SAFETY.md)
 apply. A missing bound is a refusal.
 
 `eval` prints a precomputed closed normal form. A point includes
@@ -266,5 +312,18 @@ a `petition-kernel` version 1 judgment report. It lists each name,
 type and normal form. The display limit is 4,096 bytes per normal
 form including the terminator. The report is for inspection. It
 cannot serve as a stored derivation, content hash input, executable,
-or weight certificate. The [S3 store](STORE.md) keeps the resolved
+or weight certificate. The [store](STORE.md) keeps the resolved
 terms and dependencies separately.
+
+The display uses normalized indices. For a link law it uses fixed
+parameter names and displays the checked family at its normal index.
+For example, under the premise `p : Path Codebase r s`, `at p i`
+has the same normal index as r. The report keeps the `PathP` head.
+Read the resolved term for the original family and coordinates.
+
+For a table the display uses its snapshot label. An address adds
+the row and token. A lookup value has its complete index in the
+kernel even when the report abbreviates it. For an address law
+the report uses the binder `addr`. It shows the result family and
+number of checked cases. The stored type keeps both endpoints.
+Use `trace` for the exact wire bytes. `eval` displays them in hex.

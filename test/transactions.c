@@ -10,9 +10,10 @@
 #include <sys/wait.h>
 
 static char work[] = "build/txn-XXXXXX";
-static char path[128], source[128], out[8192], err[8192];
+static char path[128], source[128], out[40591], err[8192];
 static sqlite3 *db;
 static unsigned runs, failures, observed;
+static size_t out_bytes;
 
 static void check(int ok, const char *law) {
   if (!ok) {
@@ -44,12 +45,13 @@ static void value(sqlite3 *d, const char *s, const char *want) {
   check(sqlite3_step(q) == SQLITE_DONE && sqlite3_finalize(q) == SQLITE_OK, s);
 }
 
-static void readback(FILE *f, char *p) {
+static size_t readback(FILE *f, char *p, size_t cap) {
   size_t n;
   check(!fseek(f, 0, SEEK_SET), "seek");
-  n = fread(p, 1, sizeof out, f);
-  check(n < sizeof out && !ferror(f) && !fclose(f), "capture");
+  n = fread(p, 1, cap, f);
+  check(n < cap && !ferror(f) && !fclose(f), "capture");
   p[n] = 0;
+  return n;
 }
 
 static void run(const char *fault, int count, char **argv) {
@@ -58,12 +60,13 @@ static void run(const char *fault, int count, char **argv) {
   check(o && e, "streams");
   runs++;
   status = store_run(db, count, argv, o, e);
-  readback(o, out);
-  readback(e, err);
+  out_bytes = readback(o, out, count == 2 && (!strcmp(argv[0],"target") ||
+                       !strcmp(argv[0],"certificate")) ? sizeof out : sizeof err);
+  readback(e, err, sizeof err);
   check(sqlite3_get_autocommit(db) && !sqlite3_next_stmt(db, NULL), "closed transaction");
   if (!fault) check(!status && !*err, argv[0]);
   else {
-    check(status == 1 && !*out && strstr(err, fault), fault);
+    check(status == 1 && !out_bytes && strstr(err, fault), fault);
     failures++;
   }
 }
@@ -213,7 +216,7 @@ static void transactions(char *exe) {
   value(db, "SELECT count(*) FROM bindings", "20");
   value(db, "SELECT count(*) FROM objects", "18");
   value(db, "SELECT hex(bytes) FROM objects WHERE hash=(" CURRENT ")",
-        "50544E0101000000010000000801000000034E6174030000000000000002");
+        "50544E0201000000050000000801000000034E6174030000000000000002");
   value(db, "SELECT count(*) FROM refs WHERE callee=1 AND caller=5 "
             "AND part='type' AND conversion=1", "4");
   value(db, "SELECT count(*) FROM refs WHERE caller=20 AND callee=10 "
@@ -544,12 +547,354 @@ static void corruption(void) {
   for (i = 0; i < sizeof relaxations / sizeof *relaxations; i++) relaxed(relaxations[i]);
 }
 
+static void observation_edits(void) {
+  char prior[sizeof out], key[65];
+  fresh();
+  RUN(NULL, "add", "test/store/observations.lang", "test", "trip",
+      "contract", "observations", "deck");
+  value(db, "SELECT rules FROM basis", "5");
+  value(db, "SELECT count(*) FROM objects WHERE hex(substr(bytes,1,9))='50544E020200000005'", "10");
+  value(db, "SELECT count(*) FROM refs WHERE caller=9 AND callee=5 AND part='type' AND conversion=1", "1");
+  value(db, "SELECT count(*) FROM refs WHERE caller=9 AND callee=4 AND conversion=1", "2");
+  value(db, "SELECT count(*) FROM slots WHERE proof=1", "3");
+  RUN(NULL, "query", "name", "trip");
+  check(sscanf(out, "trip %64[0-9a-f]", key) == 1 && strlen(key) == 64, "path key");
+  RUN(NULL, "query", "callers", "deck");
+  strcpy(prior, out);
+  sql(db, "CREATE TEMP TABLE first_keys AS SELECT id,hash FROM slots");
+  RUN(NULL, "update", "test/store/observation-alpha.lang");
+  RUN(NULL, "rename", "deck", "another");
+  RUN(NULL, "verify");
+  RUN(NULL, "query", "hash", key);
+  check(!strncmp(out, "trip ", 5), "alpha and rename hold path hash");
+  value(db, "SELECT count(*) FROM slots JOIN first_keys USING(id,hash)", "10");
+  RUN(NULL, "query", "callers", "another");
+  check(strstr(out, "observations ") && strstr(out, "contract another"), "subject follows rename");
+  RUN(NULL, "rename", "another", "deck");
+  RUN(NULL, "query", "callers", "deck");
+  check(!strcmp(prior, out), "unchanged class dependencies");
+  sql(db, "INSERT INTO certificates SELECT id,hash,x'01' FROM slots");
+  RUN("STORE_TARGET", "target", "state");
+  snapshot(1);
+  RUN("K_ENDPOINT", "update", "test/store/observation-fail.lang");
+  check(strstr(err, "trip: 1:") && strstr(err, "source=test/store/observation-alpha.lang") &&
+        strstr(err, "path=change -> via -> trip"), "dependent law failure");
+  snapshot(0);
+  file("def deck : View Base := views Base (row 0 0 0 0 1 1 1 1) (row 0 1 0 1 0 0 1 1)\n");
+  RUN("K_ENDPOINT", "update", source);
+  check(strstr(err, "path=deck -> trip") != NULL, "reverse observation reaches path");
+  snapshot(0);
+  file("def observations : Path (On (CellQ deck) (CellQ deck)) (fun q => turnCell q) (fun q => q) := refl\n");
+  RUN("K_LAW", "update", source);
+  snapshot(0);
+  file("def observations : CellQ deck := classOf deck 3\n");
+  RUN("STORE_PROOF", "update", source);
+  snapshot(0);
+  RUN(NULL, "update", "test/store/observation-change.lang");
+  /* shifted still has type View Other. Only its body uses deck. Check
+     the exact type dependencies independently of the reuse counter. */
+  value(db, "SELECT group_concat(caller) FROM (SELECT DISTINCT caller FROM refs "
+            "WHERE callee>=5 AND part='type' AND conversion=1 ORDER BY caller)", "7,9,10");
+  value(db, "SELECT count(*) FROM refs WHERE caller=6 AND callee=5 AND part='body'", "1");
+  check(!strcmp(out, "ok affected=6 types_reused=7 bodies_checked=6 tests=1 "
+                "contracts=1 proofs=2 slots=10\n"), "table, conversion and obligations");
+  value(db, "SELECT count(*) FROM slots JOIN first_keys USING(id,hash) WHERE id<=4", "4");
+  value(db, "SELECT count(*) FROM slots JOIN first_keys USING(id,hash) WHERE id>4", "0");
+  value(db, "SELECT count(*) FROM certificates", "4");
+  value(db, "SELECT count(*) FROM certificates WHERE slot>4", "0");
+  RUN(NULL, "verify");
+  RUN("STORE_TARGET", "target", "state");
+  sql(db, "UPDATE basis SET rules=1");
+  RUN("STORE_VERSION", "verify");
+  RUN("STORE_VERSION", "query", "name", "trip");
+  RUN("STORE_VERSION", "rename", "deck", "unused");
+  value(db, "SELECT rules FROM basis", "1");
+  close_test();
+}
+
+static void action_edits(void) {
+  fresh();
+  RUN(NULL, "add", "test/finite/projection.lang", "test", "resultAt",
+      "contract", "selects", "collapse");
+  sql(db, "CREATE TEMP TABLE first_keys AS SELECT id,hash FROM slots");
+  sql(db, "INSERT INTO certificates SELECT id,hash,x'01' FROM slots");
+  snapshot(1);
+  /* This product is a group with the same unit. The old actions fail. */
+  file("def M : Monoid G := monoidOf G 1 (rows (row 1 0) (row 0 1)) (row 0 1)\n");
+  RUN("K_ACTION", "update", source);
+  check(strstr(err, "path=M -> collapse") && strstr(err, "left action"), "product reaches action");
+  snapshot(0);
+  /* These actions satisfy both composition laws. They lose the contract. */
+  file("def collapse : Action M V := actionOf M V\n"
+       "  (rows (row 0 1 2 3 4 5 6 7) (row 0 1 2 3 4 5 6 7))\n"
+       "  (rows (row 0 1 2 3 4 5 6 7) (row 0 1 2 3 4 5 6 7))\n");
+  RUN("K_LAW", "update", source);
+  check(strstr(err, "path=collapse -> selects") && strstr(err, "assignment 1"),
+        "action reaches the first failing class");
+  snapshot(0);
+  /* Change the raw table without changing any result class. The
+     resolved source and its dependents still get new object keys. */
+  file("def collapse : Action M V := actionOf M V\n"
+       "  (rows (row 1 0 1 0 7 6 7 6) (row 0 1 2 3 4 5 6 7))\n"
+       "  (rows (row 0 1 6 7 0 1 6 7) (row 0 1 2 3 4 5 6 7))\n");
+  RUN(NULL, "update", source);
+  check(strstr(out, "affected=4 ") && strstr(out, "tests=1 contracts=1 proofs=3 slots=15"),
+        "raw table edit rechecks both paths and the comparison");
+  value(db, "SELECT count(*) FROM slots JOIN first_keys USING(id,hash)", "11");
+  value(db, "SELECT count(*) FROM slots JOIN first_keys USING(id,hash) WHERE id IN (5,8,14,15)", "0");
+  value(db, "SELECT count(*) FROM certificates", "11");
+  RUN(NULL, "verify");
+  close_test();
+}
+
+static void finite_records(void) {
+  static char *inputs[] = {"examples/cells.lang", "test/finite/monad.lang",
+    "test/finite/dual.lang", "test/finite/action.lang", "test/finite/interval.lang",
+    "test/finite/varying.lang", "test/finite/projection.lang"};
+  unsigned before = runs, bad = failures, i;
+  char name[96], code[64], input[160], site[128];
+  int line, col;
+  FILE *f;
+  observation_edits();
+  action_edits();
+  /* The finite example must also check after the cubical definitions
+     in the same profile. Binder freshness includes that earlier file. */
+  fresh();
+  RUN(NULL, "add", "test/kernel/computation.lang", "test", "imageLaw",
+      "contract", "inverseLaw", "reverseP");
+  RUN(NULL, "add", "examples/cells.lang", "test", "respect", "contract", "arriving", "answer");
+  RUN(NULL, "verify");
+  value(db, "SELECT count(*) FROM slots", "69");
+  close_test();
+  for (i = 0; i < sizeof inputs / sizeof *inputs; i++) {
+    fresh();
+    RUN(NULL, "add", inputs[i]);
+    RUN(NULL, "update", inputs[i]);
+    RUN(NULL, "verify");
+    close_test();
+  }
+  f = fopen("test/finite/expect.txt", "r");
+  check(f != NULL, "finite refusals");
+  while (fscanf(f, "%95s %63s %d:%d", name, code, &line, &col) == 4) {
+    snprintf(input, sizeof input, "test/finite/%s", name);
+    fresh();
+    RUN(code, "add", input);
+    snprintf(site, sizeof site, "langc: %s: bad: %d:%d-", code, line, col);
+    check(!strncmp(err, site, strlen(site)) && strstr(err, input) &&
+          strstr(err, "path=bad hint="), "finite store diagnostic");
+    value(db, "SELECT count(*) FROM sqlite_schema", "0");
+    close_test();
+  }
+  check(feof(f) && !fclose(f), "end finite refusals");
+  printf("S4 SQL %u commands, %u expected failures, %zu full replays\n",
+         runs - before, failures - bad, sizeof inputs / sizeof *inputs);
+}
+
+static void link_edits(void) {
+  char prior[sizeof out], key[65];
+  fresh();
+  RUN(NULL, "add", "test/store/links.lang", "test", "linkPath",
+      "contract", "trips", "tickets");
+  value(db, "SELECT rules FROM basis", "5");
+  value(db, "SELECT count(*) FROM objects WHERE hex(substr(bytes,1,9))='50544E020200000005'", "10");
+  value(db, "SELECT count(*) FROM slots WHERE proof=1", "4");
+  value(db, "SELECT count(DISTINCT hash) FROM slots WHERE id IN (1,2)", "2");
+  value(db, "SELECT count(*) FROM refs WHERE callee=1 AND part='type' AND conversion=1", "5");
+  value(db, "SELECT count(*) FROM refs WHERE caller=5 AND callee=4 AND conversion=1", "2");
+  value(db, "SELECT count(*) FROM refs WHERE caller=6 AND part='body' AND conversion=1", "2");
+  value(db, "SELECT count(*) FROM objects WHERE instr(bytes,cast('https://github.com/Acme/Shop' AS blob))>0", "1");
+  RUN(NULL, "query", "name", "linkPath");
+  check(sscanf(out, "linkPath %64[0-9a-f]", key) == 1 && strlen(key) == 64, "dependent key");
+  RUN(NULL, "query", "callers", "project");
+  strcpy(prior, out);
+  sql(db, "CREATE TEMP TABLE first_keys AS SELECT id,hash FROM slots");
+  RUN(NULL, "update", "test/store/link-alpha.lang");
+  check(strstr(out, "affected=2 ") && strstr(out, "proofs=2 "), "both proof binders");
+  RUN(NULL, "rename", "project", "sourceRepo");
+  RUN(NULL, "verify");
+  RUN(NULL, "query", "callers", "sourceRepo");
+  check(!strcmp(out, prior), "callers after rename");
+  RUN(NULL, "query", "hash", key);
+  check(!strncmp(out, "linkPath ", 9), "alpha and rename preserve the path key");
+  value(db, "SELECT count(*) FROM slots JOIN first_keys USING(id,hash)", "10");
+  RUN(NULL, "rename", "sourceRepo", "project");
+  sql(db, "INSERT INTO certificates SELECT id,hash,x'02' FROM slots");
+  RUN("STORE_TARGET", "target", "tickets");
+  snapshot(1);
+  RUN("K_TYPE", "update", "test/store/link-failure.lang");
+  check(strstr(err, "linkPath: 2:4-2:12:") && strstr(err, "source=test/store/link-alpha.lang") &&
+        strstr(err, "path=project -> routeTo -> linkPath hint="), "failed dependent use and span");
+  snapshot(0);
+  RUN("K_ENDPOINT", "update", "test/store/link-proof.lang");
+  snapshot(0);
+  file("def universal : Codebase := project\n");
+  RUN("STORE_PROOF", "update", source);
+  snapshot(0);
+  file("def trips : Path Codebase project project := refl\n");
+  RUN("STORE_CONTRACT", "update", source);
+  snapshot(0);
+  RUN(NULL, "query", "callers", "project");
+  check(!strcmp(out, prior), "link callers after rollback");
+  RUN(NULL, "update", "test/store/link-case.lang");
+  check(!strcmp(out, "ok affected=6 types_reused=5 bodies_checked=6 tests=1 "
+                "contracts=1 proofs=3 slots=10\n"), "case change rechecks resolved inputs");
+  value(db, "SELECT count(DISTINCT hash) FROM slots WHERE id IN (1,2)", "1");
+  value(db, "SELECT group_concat(id) FROM (SELECT id FROM slots JOIN first_keys USING(id,hash) ORDER BY id)",
+        "2,8,9,10");
+  value(db, "SELECT count(*) FROM certificates", "4");
+  sql(db, "INSERT OR IGNORE INTO certificates SELECT id,hash,x'03' FROM slots");
+  sql(db, "CREATE TEMP TABLE case_keys AS SELECT id,hash FROM slots");
+  RUN(NULL, "update", "test/store/link-change.lang");
+  check(!strcmp(out, "ok affected=7 types_reused=5 bodies_checked=7 tests=1 "
+                "contracts=1 proofs=3 slots=10\n"), "new repository invalidates all dependent types");
+  value(db, "SELECT count(*) FROM slots JOIN case_keys USING(id,hash) WHERE id<=7", "0");
+  value(db, "SELECT count(*) FROM slots JOIN case_keys USING(id,hash) WHERE id>7", "3");
+  value(db, "SELECT count(*) FROM certificates", "3");
+  value(db, "SELECT count(*) FROM certificates WHERE slot<=7", "0");
+  RUN("STORE_TARGET", "target", "tickets");
+  RUN(NULL, "verify");
+  sql(db, "UPDATE basis SET rules=2");
+  RUN("STORE_VERSION", "verify");
+  RUN("STORE_VERSION", "query", "name", "tickets");
+  RUN("STORE_VERSION", "update", "test/store/link-change.lang");
+  RUN("STORE_VERSION", "rename", "project", "old");
+  value(db, "SELECT rules FROM basis", "2");
+  close_test();
+}
+
+/* Use a matching digest for each variant. The decoder and the
+   kernel must still reject the record when the basis says rules 5. */
+static void link_record_variants(void) {
+  static const unsigned char input[] = "https://github.com/o/x";
+  static const char hex[] = "0123456789abcdef";
+  unsigned variant;
+  for (variant = 0; variant < 8; variant++) {
+    unsigned char bytes[256], digest[32];
+    char key[65];
+    sqlite3_stmt *q;
+    int n;
+    unsigned i;
+    fresh();
+    file("def project : Codebase := codebase \"https://github.com/o/x\"\n");
+    RUN(NULL, "add", source);
+    check(sqlite3_prepare_v2(db, "SELECT bytes FROM objects", -1, &q, NULL) == SQLITE_OK &&
+          sqlite3_step(q) == SQLITE_ROW, "one link object");
+    n = sqlite3_column_bytes(q, 0);
+    check(n > 40 && n < (int)sizeof bytes, "short object");
+    memcpy(bytes, sqlite3_column_blob(q, 0), (size_t)n);
+    check(sqlite3_step(q) == SQLITE_DONE && sqlite3_finalize(q) == SQLITE_OK, "one object only");
+    check(bytes[3] == 2 && bytes[8] == 5 && bytes[n-27] == 10 &&
+          bytes[n-23] == 22 && !memcmp(bytes+n-22, input, 22), "literal format");
+    if (variant == 0) bytes[3] = 1;
+    if (variant == 1) bytes[8] = 2;
+    if (variant == 2) memset(bytes+n-26, 255, 4);
+    if (variant == 3) bytes[n-23]--;
+    if (variant == 4) bytes[n-1] = '"';
+    if (variant == 5) bytes[n-1] = '.';
+    if (variant == 6) bytes[8] = 3;
+    if (variant == 7) bytes[8] = 4;
+    store_digest(bytes, (size_t)n, digest);
+    for (i = 0; i < 32; i++) {
+      key[i*2] = hex[digest[i] >> 4];
+      key[i*2+1] = hex[digest[i] & 15];
+    }
+    key[64] = 0;
+    check(sqlite3_prepare_v2(db, "INSERT INTO objects VALUES(?,?)", -1, &q, NULL) == SQLITE_OK &&
+          sqlite3_bind_text(q, 1, key, 64, SQLITE_STATIC) == SQLITE_OK &&
+          sqlite3_bind_blob(q, 2, bytes, n, SQLITE_STATIC) == SQLITE_OK &&
+          sqlite3_step(q) == SQLITE_DONE && sqlite3_finalize(q) == SQLITE_OK, "replace object");
+    sql(db, "UPDATE slots SET hash=(SELECT hash FROM objects WHERE hash<>slots.hash)");
+    sql(db, "DELETE FROM objects WHERE hash NOT IN (SELECT hash FROM slots)");
+    value(db, CURRENT, key);
+    value(db, "SELECT rules FROM basis", "5");
+    RUN(variant == 5 ? "K_LINK" : "STORE_CORRUPT", "verify");
+    value(db, CURRENT, key);
+    close_test();
+  }
+}
+
+static void link_records(void) {
+  static char *inputs[] = {"examples/links.lang", "test/links/laws.lang", "test/links/parse.lang",
+                           "test/links/boundaries.lang", "test/links/substitution.lang"};
+  unsigned before = runs, bad = failures, i, cases = 0;
+  char name[96], code[64], input[160], site[128];
+  int line, col;
+  FILE *f;
+  link_edits();
+  link_record_variants();
+  fresh();
+  RUN(NULL, "add", "test/kernel/computation.lang", "test", "imageLaw",
+      "contract", "inverseLaw", "reverseP");
+  RUN(NULL, "add", "examples/cells.lang", "test", "respect", "contract", "arriving", "answer");
+  RUN(NULL, "add", "examples/links.lang", "test", "linkPath", "contract", "trips", "project");
+  RUN(NULL, "verify");
+  value(db, "SELECT count(*) FROM slots", "85");
+  close_test();
+  for (i = 0; i < sizeof inputs / sizeof *inputs; i++) {
+    fresh();
+    RUN(NULL, "add", inputs[i]);
+    RUN(NULL, "update", inputs[i]);
+    RUN(NULL, "verify");
+    close_test();
+  }
+  fresh();
+  f = fopen(source, "wb");
+  check(f != NULL, "byte record");
+  fputs("def raw : Parsed Codebase := parseCodebase \"https://github.com/a/x", f);
+  fputc(0, f);
+  fputs("y\"\ndef faultLaw : Path (Parsed Codebase) raw (err Codebase badRepo) := refl\n", f);
+  check(!ferror(f) && !fclose(f), "byte record write");
+  RUN(NULL, "add", source);
+  value(db, "SELECT count(*) FROM objects WHERE instr(bytes,x'780079')>0", "1");
+  RUN(NULL, "verify");
+  close_test();
+  f = fopen("test/links/expect.txt", "r");
+  check(f != NULL, "link refusals");
+  while (fscanf(f, "%95s %63s %d:%d", name, code, &line, &col) == 4) {
+    snprintf(input, sizeof input, "test/links/%s", name);
+    fresh();
+    RUN(code, "add", input);
+    snprintf(site, sizeof site, "langc: %s: bad: %d:%d-", code, line, col);
+    check(!strncmp(err, site, strlen(site)) && strstr(err, input) &&
+          strstr(err, "path=bad hint="), "link store diagnostic");
+    value(db, "SELECT count(*) FROM sqlite_schema", "0");
+    close_test();
+    cases++;
+  }
+  check(feof(f) && !fclose(f) && cases == 38, "all link refusals");
+  printf("S5 SQL %u commands, %u expected failures, %zu full replays\n",
+         runs - before, failures - bad, sizeof inputs / sizeof *inputs);
+}
+
+#include "lookup_store.h"
+#include "weight_store.h"
+
 int main(int argc, char **argv) {
   if (argc == 3 && !strcmp(argv[1], "--reader")) return read_client(argv[2]);
   check(mkdtemp(work) != NULL, "scratch");
   snprintf(path, sizeof path, "%s/store.db", work);
   snprintf(source, sizeof source, "%s/edit.lang", work);
   printf("SQLite headers %s library %s\n", SQLITE_VERSION, sqlite3_libversion());
+  if (argc == 2 && !strcmp(argv[1], "--weights")) {
+    weight_records();
+    check(!unlink(source) && !rmdir(work), "cleanup");
+    return 0;
+  }
+  if (argc == 2 && !strcmp(argv[1], "--lookup")) {
+    lookup_records();
+    check(!unlink(source) && !rmdir(work), "cleanup");
+    return 0;
+  }
+  if (argc == 2 && !strcmp(argv[1], "--links")) {
+    link_records();
+    check(!unlink(source) && !rmdir(work), "cleanup");
+    return 0;
+  }
+  if (argc == 2 && !strcmp(argv[1], "--finite")) {
+    finite_records();
+    check(!unlink(source) && !rmdir(work), "cleanup");
+    return 0;
+  }
   sha_laws();
   recheck_scope();
   transactions(argv[0]);
@@ -560,8 +905,12 @@ int main(int argc, char **argv) {
   corpus();
   aliases();
   assumptions();
-  check(!unlink(source) && !rmdir(work), "cleanup");
   printf("S3 SQL %u commands, %u expected failures, %u reader observations\n",
          runs, failures, observed);
+  finite_records();
+  link_records();
+  lookup_records();
+  weight_records();
+  check(!unlink(source) && !rmdir(work), "cleanup");
   return 0;
 }

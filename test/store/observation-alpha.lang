@@ -1,0 +1,2 @@
+def trip : PathP (fun u => CellQ (reindex via 0 u deck)) state (classOf shifted 1) := line (fun v => reindex via 0 v state)
+def observations : Path (On (CellQ deck) (CellQ deck)) (fun x => turnCell (turnCell x)) (fun y => y) := refl

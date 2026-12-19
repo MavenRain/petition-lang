@@ -1,0 +1,24 @@
+def A : U 0 := fiber 40 2
+def B : U 0 := fiber 41 2
+def C : U 0 := fiber 42 2
+def V : View A := views A (row 0 0 0 0 1 1 1 1) (row 0 0 1 1 0 0 1 1)
+def W : View B := views B (row 1 1 1 1 0 0 0 0) (row 1 1 0 0 1 1 0 0)
+def X : View C := views C (row 0 1 0 1 0 1 0 1) (row 0 0 0 0 1 1 1 1)
+def etaDual : Path (On (DualQ V) (DualQ V)) (fun d => dualPair V (frontOf d) (rearOf d)) (fun d => d) := refl
+def extract : Path (On (DualQ V) (El A)) (fun d => counit d) (fun d => frontOf d) := refl
+def leftCounit : Path (On (DualQ V) (On (Probe V B) (El B))) (fun d f => counit (extendCell d W f)) (fun d f => readWith f d) := refl
+def rightCounit : Path (On (DualQ V) (DualQ V)) (fun d => extendCell d V (baseProbe V)) (fun d => d) := refl
+def coassoc : Path (On (DualQ V) (On (Probe V B) (On (Probe W C) (DualQ X)))) (fun d f g => extendCell (extendCell d W f) X g) (fun d f g => extendCell d X (thenProbe f g)) := refl
+def coRespect : Path (On (Probe V B) (DualQ W)) (fun f => extendCell (dualOf V 6) W f) (fun f => extendCell (dualOf V 7) W f) := refl
+def adjoint : Path (On (Step A W) (Step A W)) (fun f => asStep W (asProbe V f)) (fun f => f) := refl
+def inverse : Path (On (Probe V B) (Probe V B)) (fun f => asProbe V (asStep W f)) (fun f => f) := refl
+def unitMate : Path (Probe V A) (asProbe V (unitStep V)) (baseProbe V) := refl
+def bindMate : Path (On (Step A W) (On (Step B X) (Probe V C))) (fun f g => asProbe V (thenStep f g)) (fun f g => thenProbe (asProbe V f) (asProbe W g)) := refl
+def directions : Path (On (El A) (On (Step A W) (CellQ W))) (fun x f => cellPair W (readWith (asProbe V f) (dualPair V x x)) (readWith (asProbe V f) (dualPair V x (atArrow (arrowOf A A (row 1 0)) x)))) (fun x f => useStep f x) := refl
+def dualId : Path (On (DualQ V) (DualQ V)) (fun d => mapDual d V (arrowOf A A (row 0 1))) (fun d => d) := refl
+def mapViaExtend : Path (On (DualQ V) (On (Arrow A B) (DualQ W))) (fun d f => mapDual d W f) (fun d f => extendCell d W (asProbe V (pureStep W f))) := refl
+def sense : Probe V B := probeOf V B (row 0 0 1 1 1 1 0 0)
+def senseViaStep : Probe V B := asProbe V (steps A W (row 4 5))
+def sameProbe : Path (Probe V B) sense senseViaStep := refl
+def sameExtension : Path (On (DualQ V) (DualQ W)) (fun d => extendCell d W sense) (fun d => extendCell d W senseViaStep) := refl
+def dualComp : Path (On (DualQ V) (On (Arrow A B) (On (Arrow B C) (DualQ X)))) (fun d f g => mapDual (mapDual d W f) X g) (fun d f g => mapDual d X (afterArrow g f)) := refl

@@ -1,0 +1,2 @@
+def project : Codebase := codebase "https://github.com/Acme/Fork"
+def otherLink : Codebase := codebase "https://github.com/Acme/New"

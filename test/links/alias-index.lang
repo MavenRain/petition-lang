@@ -1,0 +1,4 @@
+def r : Codebase := codebase "https://github.com/o/r"
+def s : Codebase := codebase "https://github.com/o/s"
+def bad : LinkBytes := spell (spelling r "https://github.com/O/R")
+  (issuesOf s)

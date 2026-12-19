@@ -1,0 +1,8 @@
+def r : Codebase := codebase "https://github.com/a/x"
+def c : Issues r := issuesOf r
+def t : IssueTable c 2 0 := tableOf c 2 0 "PIT1/1/1|https://github.com/a/x/issues|0200010100010200"
+def fixed : Address t := address t 257
+def bad : (x : Address t) ->
+  Path (Prod (State x) (Trace fixed))
+       (pair (finalOf (runTrace x)) (runTrace fixed))
+       (pair (halted x) (recordTrace fixed)) := fun y => refl

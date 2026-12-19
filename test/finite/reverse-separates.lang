@@ -1,0 +1,5 @@
+def A : U 0 := fiber 40 2
+def V : View A := views A (row 0 0 0 0 1 1 1 1) (row 0 0 1 1 0 0 1 1)
+def G : U 0 := fiber 50 2
+def M : Monoid G := monoidOf G 0 (rows (row 0 1) (row 1 0)) (row 0 1)
+def bad : Action M V := actionOf M V (rows (row 0 1 2 3 4 5 6 7) (row 2 3 0 1 6 7 4 5)) (rows (row 0 1 2 3 4 5 6 7) (row 4 5 6 7 0 1 0 3))

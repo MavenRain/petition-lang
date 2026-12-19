@@ -1,0 +1,4 @@
+def G : U 0 := fiber 50 2
+def M : Monoid G := monoidOf G 0 (rows (row 0 1) (row 1 0)) (row 0 1)
+def N : Monoid G := monoidOf G 0 (rows (row 0 1) (row 1 1)) (row 0 1)
+def bad : Member M := times (member M 1) (member N 1)

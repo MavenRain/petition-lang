@@ -1,0 +1,35 @@
+def root : Codebase := codebase "https://github.com/a/x"
+def group : Issues root := issuesOf root
+def dataSet : IssueTable group 2 2 :=
+  tableOf group 2 2 "PIT1/1/1|https://github.com/a/x/issues|0202fffe0200ff010100"
+def allRows : (rowAddr : Address dataSet) ->
+  Path (Prod (Position rowAddr) (Prod (Symbol rowAddr) (State rowAddr)))
+       (pair (COUNT (SELECT rowAddr)) (EMIT (SELECT rowAddr)))
+       (pair (position rowAddr 0) (stepAt (recordTrace rowAddr) (position rowAddr 0)))
+  := fun inputAddr => refl
+def chosen : Address dataSet := address dataSet 65534
+def initial : State chosen := SELECT chosen
+def afterZero : State chosen := second (EMIT initial)
+def afterLast : State chosen := second (EMIT afterZero)
+def terminal : State chosen := second (EMIT afterLast)
+def sequenceLaw : Path
+  (Prod (Position chosen) (Prod (Symbol chosen)
+   (Prod (Position chosen) (Prod (Symbol chosen)
+    (Prod (Position chosen) (Prod (Symbol chosen) (State chosen)))))))
+  (pair (COUNT initial) (pair (first (EMIT initial))
+   (pair (COUNT afterZero) (pair (first (EMIT afterZero))
+    (pair (COUNT afterLast) (EMIT afterLast))))))
+  (pair (position chosen 0) (pair (dataSymbol (octet chosen 0))
+   (pair (position chosen 1) (pair (dataSymbol (octet chosen 255))
+    (pair (position chosen 2) (pair (stopSymbol (stopAt chosen)) (halted chosen))))))) := refl
+def traceLaw : Path (Prod (Prod (Symbol chosen) (State chosen)) (Prod (Symbol chosen) (State chosen)))
+  (pair (EMIT afterZero) (EMIT afterLast))
+  (pair (stepAt (recordTrace chosen) (position chosen 1))
+        (stepAt (recordTrace chosen) (position chosen 2))) := refl
+def terminalLaw : Path (State chosen) terminal (halted chosen) := refl
+def only : IssueTable group 1 0 := tableOf group 1 0 "PIT1/1/1|https://github.com/a/x/issues|0100010100"
+def immediate : (input : Address only) ->
+  Path (Prod (Symbol input) (Prod (State input) (Output input)))
+       (pair (first (EMIT (SELECT input))) (pair (second (EMIT (SELECT input))) (outputOf (runTrace input))))
+       (pair (stopSymbol (stopAt input)) (pair (halted input) (payload input "")))
+  := fun request => refl

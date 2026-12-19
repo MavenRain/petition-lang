@@ -1,0 +1,12 @@
+wrong-table.lang K_TYPE 6:3
+wrong-address.lang K_TYPE 5:3
+wrong-move.lang K_TRANSPORT 8:4
+wrong-family.lang K_TYPE 8:4
+last-address.lang K_ENDPOINT 6:3
+proof-data.lang K_TYPE 6:3
+fixed-family.lang K_FORM 6:3
+wrong-position.lang K_TYPE 7:4
+wrong-step.lang K_TYPE 7:4
+wrong-stop.lang K_TYPE 5:3
+table-parameter.lang K_BOUND 2:4
+trace-width.lang K_BOUND 6:3

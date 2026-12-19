@@ -1,0 +1,3 @@
+def r : Codebase := codebase "https://github.com/o/r"
+def bad : Path (Spelling r) (spelling r "https://github.com/o/r") (spelling r "https://github.com/O/R") :=
+  refl

@@ -1,0 +1,5 @@
+def r : Codebase := codebase "https://github.com/a/x"
+def c : Issues r := issuesOf r
+def t : IssueTable c 2 0 := tableOf c 2 0 "PIT1/1/1|https://github.com/a/x/issues|0200010100010200"
+def bad : Stop (address t 257) :=
+  stopAt (address t 258)

@@ -1,0 +1,18 @@
+def alpha : Codebase := codebase "https://github.com/A/B"
+def beta : Codebase := codebase "https://github.com/a/b"
+def via : Path Codebase alpha beta := line (fun i => alpha)
+def fromAlpha : Issues alpha := issuesOf alpha
+def intoBeta : Issues beta := moveLink via 0 1 fromAlpha
+def moving : PathP (fun i => Issues (at via i)) fromAlpha intoBeta :=
+  line (fun i => issuesOf (at via i))
+def substituted : PathP (fun t => Issues (at via (meet (join 0 t) 1))) fromAlpha intoBeta :=
+  line (fun u => moveLink via 0 (join (meet 1 u) 0) fromAlpha)
+def sameLine : Path (PathP (fun i => Issues (at via i)) fromAlpha intoBeta) moving substituted := refl
+def corner : PathP (fun i => PathP (fun j => Issues (at via (meet i j)))
+                             fromAlpha (at moving i))
+                  (line (fun j => fromAlpha)) moving :=
+  line (fun i => line (fun j => at moving (meet i j)))
+def cornerLaw : Path (PathP (fun i => Issues (at via i)) fromAlpha intoBeta) (at corner 1) moving := refl
+def varyingResult : PathP (fun i => Parsed (Issues (at via i))) (ok fromAlpha) (ok intoBeta) :=
+  line (fun i => parseIssues (at via i) (render (at moving i)))
+def parsedAtEnd : Path (Parsed (Issues beta)) (at varyingResult 1) (ok intoBeta) := refl

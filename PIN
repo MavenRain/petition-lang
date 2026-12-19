@@ -13,3 +13,23 @@ S2 sanitizer build: clang -O1 -g -fno-omit-frame-pointer -fsanitize=address,unde
 S3 gate date: 2026-12-18 UTC
 S3 host: Darwin 25.4.0 arm64, TinyCC 0.9.28rc and Apple clang 21.0.0
 S3 SQLite: 3.51.0 headers and library, linked with -lsqlite3
+S4 gate date: 2026-12-18 UTC
+S4 host: Darwin 25.4.0 arm64, TinyCC 0.9.28rc and Apple clang 21.0.0
+S4 SQLite: 3.51.0 headers and library, record version 1, checking rules 2
+S4 sanitizer build: clang -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all
+S5 gate date: 2026-12-18 UTC
+S5 host: Darwin 25.4.0 arm64, TinyCC 0.9.28rc and Apple clang 21.0.0
+S5 SQLite: 3.51.0 headers and library, record version 2, checking rules 3
+S5 sanitizer build: clang -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all
+S6 gate date: 2026-12-18 UTC
+S6 host: Darwin 25.4.0 arm64, TinyCC 0.9.28rc and Apple clang 21.0.0
+S6 SQLite: 3.51.0 headers and library, record version 2, checking rules 4
+S6 snapshot: PIT1, machine 1, decoding 1, trace PTR version 1
+S6 sanitizer build: clang -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all
+
+S7 gate date: 2026-12-18 UTC
+S7 host: Darwin 25.4.0 arm64, TinyCC 0.9.28rc and Apple clang 21.0.0
+S7 SQLite: 3.51.0 headers and library, schema 1, record version 2, checking rules 5
+S7 snapshot: PIT1, machine 1, decoding 1, trace PTR version 1
+S7 standalone: PTW version 1, PTC version 1, integer profile 1, route 1, block 1
+S7 sanitizer build: clang -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all

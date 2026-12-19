@@ -1,0 +1,1 @@
+def deck : View Base := views Base (row 0 0 0 0 1 1 1 1) (row 1 1 0 0 0 0 1 1)

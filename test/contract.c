@@ -6,6 +6,8 @@
 #include "front/check.h"
 #include "front/front.h"
 #include "json.h"
+#include "kernel/url.h"
+#include "kernel/kernel.h"
 
 typedef struct {
   Arena arena;
@@ -179,14 +181,303 @@ static void source_limit(void) {
   free(spaces);
 }
 
+/* Independent reference calculations. Use the public display of a closed
+   class. Do not use the kernel's table accessors or its numbering. */
+static void pair_result(const Fixture *f, unsigned i, int dual, unsigned a, unsigned b) {
+  char normal[64];
+  const DefInfo *d = &f->m.defs[f->m.def_count-8+i];
+  snprintf(normal, sizeof normal, "%s (fiber 40 2) %u %u", dual ? "dual" : "cell", a, b);
+  expect(d->normal && !strcmp(d->normal, normal), "both observations");
+}
+
+static void presentation(const unsigned *front, const unsigned *rear) {
+  unsigned i;
+  length = 0;
+  emit("def A : U 0 := fiber 40 2\ndef V : View A := views A (row");
+  for (i = 0; i < 8; i++) emit(" %u", front[i]);
+  emit(") (row");
+  for (i = 0; i < 8; i++) emit(" %u", rear[i]);
+  emit(")\n");
+}
+
+static void all_views(void) {
+  unsigned sequence, count = 0;
+  Fixture f;
+  for (sequence = 0; sequence < 65536; sequence++) {
+    unsigned front[8], rear[8], uses[2][2] = {{0}}, i;
+    for (i = 0; i < 8; i++) {
+      front[i] = (sequence >> i) & 1;
+      rear[i] = (sequence >> (8+i)) & 1;
+      uses[front[i]][rear[i]]++;
+    }
+    if (uses[0][0] != 2 || uses[0][1] != 2 || uses[1][0] != 2 || uses[1][1] != 2)
+      continue;
+    presentation(front, rear);
+    for (i = 0; i < 8; i++)
+      emit("def q%u : CellQ V := classOf V %u\n", i, i);
+    accept(&f);
+    for (i = 0; i < 8; i++) pair_result(&f, i, 0, front[i], rear[i]);
+    arena_release(&f.arena);
+    count++;
+  }
+  expect(count == 2520, "every balanced pair of observation tables");
+  printf("S4 views %u presentations, %u positions\n", count, 8*count);
+}
+
+static void raw_tables(void) {
+  const unsigned a[] = {1,0,1,0,1,1,0,0}, b[] = {1,1,1,0,0,0,1,0};
+  unsigned x, y, i, j, mask, total = 0;
+  Fixture f;
+  for (x = 0; x < 8; x++) {
+    for (y = 0; y < 8; y++) {
+      presentation(a, b);
+      emit("def step : Step A V := steps A V (row %u %u)\n", x, y);
+      for (i = 0; i < 8; i++)
+        emit("def q%u : CellQ V := bindCell (classOf V %u) step\n", i, i);
+      accept(&f);
+      for (i = 0; i < 8; i++) pair_result(&f, i, 0, a[a[i] ? y : x], b[b[i] ? y : x]);
+      arena_release(&f.arena);
+    }
+  }
+  for (mask = 0; mask < 256; mask++) {
+    int respects = 1;
+    unsigned bit[8];
+    presentation(a, b);
+    emit("def read : Probe V A := probeOf V A (row");
+    for (i = 0; i < 8; i++) {
+      bit[i] = (mask >> i) & 1;
+      emit(" %u", bit[i]);
+      for (j = 0; j < i; j++)
+        if (a[i] == a[j] && b[i] == b[j] && bit[i] != bit[j]) respects = 0;
+    }
+    emit(")\n");
+    for (i = 0; i < 8; i++)
+      emit("def d%u : DualQ V := extendCell (dualOf V %u) V read\n", i, i);
+    if (respects) {
+      accept(&f);
+      for (i = 0; i < 8; i++)
+        pair_result(&f, i, 1, bit[i], a[i] == b[i] ? bit[i] : 1-bit[i]);
+      total++;
+    } else {
+      expect(!prepare(&f, (size_t)1 << 26) && !f.m.checked && !f.m.document &&
+             !f.m.document_len && !strcmp(f.diag.code, "K_DESCENT"), "unobservable class choice");
+    }
+    arena_release(&f.arena);
+  }
+  expect(total == 16, "exact descent domain");
+  printf("S4 tables 64 raw continuations, 256 probes, %u accepted, %u refused\n",
+         total, 256-total);
+}
+
+/* On two elements a fixed unit determines three products. The fourth
+   either gives the group or an absorbing point. Both are associative.
+   The only involution that fixes the chosen unit is the identity. */
+static void two_element_tables(void) {
+  unsigned bits, unit, star, admitted = 0, product_errors = 0, twist_errors = 0;
+  for (bits = 0; bits < 16; bits++) {
+    for (unit = 0; unit < 2; unit++) {
+      for (star = 0; star < 4; star++) {
+        unsigned aa = bits & 1, ab = (bits >> 1) & 1;
+        unsigned ba = (bits >> 2) & 1, bb = bits >> 3;
+        int has_unit = unit ? !ab && !ba && bb : !aa && ab && ba;
+        Fixture f;
+        length = 0;
+        emit("def G : U 0 := fiber 50 2\ndef M : Monoid G := monoidOf G %u ", unit);
+        emit("(rows (row %u %u) (row %u %u)) (row %u %u)\n",
+             aa, ab, ba, bb, star & 1, star >> 1);
+        if (has_unit && star == 2) {
+          accept(&f);
+          admitted++;
+        } else {
+          expect(!prepare(&f, (size_t)1 << 26) && !f.m.checked && !f.m.document &&
+                 !f.m.document_len && !strcmp(f.diag.code, has_unit ? "K_TWIST" : "K_MONOID"),
+                 "binary multiplication or twist");
+          if (has_unit) twist_errors++;
+          else product_errors++;
+        }
+        arena_release(&f.arena);
+      }
+    }
+  }
+  expect(admitted == 4 && product_errors == 112 && twist_errors == 12, "binary table counts");
+  printf("S4 monoids %u accepted, %u bad products, %u bad twists\n",
+         admitted, product_errors, twist_errors);
+}
+
+/* Cyclic addition checks every supported table size. The inverse
+   is computed independently from the product and member operations. */
+static void cyclic_tables(void) {
+  unsigned n, i, j;
+  Fixture f;
+  for (n = 1; n <= 6; n++) {
+    length = 0;
+    emit("def G : U 0 := fiber 52 %u\ndef M : Monoid G := monoidOf G 0 (rows", n);
+    for (i = 0; i < n; i++) {
+      emit(" (row");
+      for (j = 0; j < n; j++) emit(" %u", (i+j) % n);
+      emit(")");
+    }
+    emit(") (row");
+    for (i = 0; i < n; i++) emit(" %u", (n-i) % n);
+    emit(")\ndef inverse : Path (On (Member M) (Together (Member M) (Member M))) "
+         "(fun x => together (times (twist x) x) (times x (twist x))) "
+         "(fun x => together (unitOf M) (unitOf M)) := refl\n");
+    for (i = 0; i < n; i++)
+      for (j = 0; j < n; j++)
+        emit("def product%u%u : Path (Member M) (times (member M %u) (member M %u)) "
+             "(member M %u) := refl\n", i, j, i, j, (i+j) % n);
+    accept(&f);
+    arena_release(&f.arena);
+  }
+  puts("S4 cyclic orders 1 through 6, 91 products");
+}
+
+static void failed_link(void) {
+  Fixture f;
+  const char *doc = NULL;
+  size_t n = 0;
+  FILE *output = tmpfile(), *diagnostic = tmpfile();
+  expect(output && diagnostic, "refusal streams");
+  length = 0;
+  emit("def earlier : Codebase := codebase \"https://github.com/a/b\"\n");
+  emit("def link : Issues earlier := issuesOf earlier\n");
+  emit("def failed : Path (Parsed (Issues earlier)) (ok link) "
+       "(parseIssues earlier \"https://github.com/a/fork/issues\") := refl\n");
+  expect(!prepare(&f, (size_t)1 << 26) && f.diag.set &&
+         !strcmp(f.diag.code, "K_ENDPOINT") && !f.m.checked, "dependent law refused");
+  expect(!json_document(&f.m, &doc, &n) && !doc && !n &&
+         !f.m.document && !f.m.document_len, "no earlier link report");
+  expect(eval_command(&f.m, "link", NULL, 0, output, diagnostic) == 1 &&
+         !ftell(output), "no earlier link value");
+  expect(!fclose(output) && !fclose(diagnostic), "close refusal streams");
+  arena_release(&f.arena);
+}
+
+static void lookup_boundary(int longest) {
+  Fixture f, limited;
+  const LookupTable *t;
+  const char *doc = NULL;
+  char owner[40], name[101];
+  int line = 0, col = 0;
+  size_t n = 0, needed, base_size;
+  unsigned i, j, base_work;
+  memset(owner, 'a', 39);
+  memset(name, 'x', 100);
+  owner[longest ? 39 : 1] = 0;
+  name[longest ? 100 : 1] = 0;
+  length = 0;
+  emit("def base : Codebase := codebase \"https://github.com/%s/%s\"\n"
+       "def c : Issues base := issuesOf base\n"
+       "def t : IssueTable c 32 63 := tableOf c 32 63 \"PIT1/1/1|https://github.com/%s/%s/issues|203f",
+       owner, name, owner, name);
+  for (i = 0; i < 32; i++) {
+    emit("%04x3f", 257+i);
+    for (j = 0; j < 63; j++) emit("%02x", (i*63+j)%256);
+  }
+  emit("\"\ndef allRuns : (addr : Address t) ->\n"
+       " Path (Prod (Output addr) (Prod (State addr) (Trace addr)))\n"
+       " (pair (outputOf (runTrace addr)) (pair (finalOf (runTrace addr)) (runTrace addr)))\n"
+       " (pair (outputOf (recordTrace addr)) (pair (halted addr) (recordTrace addr)))\n"
+       " := fun chosen => refl\n");
+  accept(&f);
+  t = kernel_table(&f.m, "t", &line, &col);
+  expect(t && line == 3 && col == 1 && t->size == (longest ? 4404u : 4267u),
+         "checked table at its declaration");
+  expect(!kernel_table(&f.m, "c", &line, &col) && !kernel_table(&f.m, "allRuns", &line, &col),
+         "no table from a link or a proof");
+  needed = f.arena.used_bytes;
+  printf("S6 cost full32 frame=%zu work=%u report=%zu arena=%zu\n",
+         t->size, f.m.kernel_work, f.m.document_len, needed);
+  base_work = f.m.kernel_work;
+  base_size = length;
+  arena_release(&f.arena);
+  memset(&limited, 0, sizeof limited);
+  expect(needed && !prepare(&limited, needed-1) && limited.diag.set &&
+         !strcmp(limited.diag.code, "OOM") && !limited.m.checked &&
+         !kernel_table(&limited.m, "t", &line, &col) && !limited.m.document,
+         "one byte below the required arena gives no table or report");
+  arena_release(&limited.arena);
+  expect(prepare(&limited, needed) && limited.m.checked &&
+         limited.arena.used_bytes == needed, "exact arena fits all addresses");
+  arena_release(&limited.arena);
+  emit("def layer : Rom t := romOf t\n"
+       "def last : Address t := address t 288\n"
+       "def lastRun : Path (Trace last) (romTrace layer last) (recordTrace last) := refl\n");
+  accept(&f);
+  t = kernel_table(&f.m, "t", &line, &col);
+  expect(t && f.m.kernel_work >= base_work + 200704u && f.m.kernel_work <= 1000000u,
+         "full layer charge with the last trace and all S6 obligations");
+  expect(!kernel_table(&f.m, "layer", &line, &col), "the observation is not an entry");
+  needed = f.arena.used_bytes;
+  printf("S7 cost full32 frame=%zu work=%u report=%zu arena=%zu\n",
+         t->size, f.m.kernel_work, f.m.document_len, needed);
+  arena_release(&f.arena);
+  memset(&limited,0,sizeof limited);
+  expect(needed && !prepare(&limited,needed-1) && limited.diag.set &&
+         !strcmp(limited.diag.code,"OOM") && !limited.m.checked &&
+         !kernel_table(&limited.m,"t",NULL,NULL) && !limited.m.document,
+         "no layer, table or report one byte below the full layer limit");
+  arena_release(&limited.arena);
+  expect(prepare(&limited,needed) && limited.m.checked && limited.arena.used_bytes == needed,
+         "exact arena for the full layer");
+  arena_release(&limited.arena);
+  length = base_size;
+  program[length] = 0;
+  emit("def a : Address t := address t 257\n"
+       "def bad : Path (Position a) (COUNT (SELECT a)) (position a 1) := refl\n");
+  expect(!prepare(&f, (size_t)1 << 26) && f.diag.set && !strcmp(f.diag.code, "K_ENDPOINT"),
+         "later dependent failure");
+  expect(!f.m.checked && !kernel_table(&f.m, "t", &line, &col) &&
+         !json_document(&f.m, &doc, &n) && !doc && !n, "no table after refusal");
+  arena_release(&f.arena);
+}
+
+static void costs(void) {
+  static const char *const paths[] = {
+    "examples/cells.lang", "test/finite/monad.lang", "test/finite/dual.lang",
+    "test/finite/action.lang", "test/finite/interval.lang", "test/finite/varying.lang",
+    "test/finite/projection.lang", "examples/links.lang", "test/links/laws.lang",
+    "test/links/boundaries.lang", "test/links/parse.lang", "test/links/substitution.lang",
+    "examples/lookup.lang", "test/lookup/laws.lang", "test/lookup/transport.lang",
+    "test/store/lookup.lang", "test/store/lookup-vector.lang",
+    "test/weights/laws.lang", "test/weights/transport.lang"
+  };
+  unsigned i;
+  for (i = 0; i < sizeof paths / sizeof *paths; i++) {
+    Fixture f;
+    FILE *in = fopen(paths[i], "rb");
+    expect(in != NULL, "finite input");
+    length = fread(program, 1, sizeof program, in);
+    expect(length < sizeof program && feof(in) && !ferror(in) && !fclose(in), "bounded read");
+    program[length] = 0;
+    accept(&f);
+    expect(f.m.kernel_work > 0 && f.m.kernel_work <= 1000000, "charged kernel work");
+    if (!strcmp(paths[i], "test/links/laws.lang"))
+      expect(f.m.kernel_work >= URL_PROOF_COST, "structural work included");
+    printf("S%u cost %s work=%u report=%zu arena=%zu\n",
+           strstr(paths[i], "weights") ? 7u : strstr(paths[i], "lookup") ? 6u :
+           strstr(paths[i], "links") ? 5u : 4u, paths[i],
+           f.m.kernel_work, f.m.document_len, f.arena.used_bytes);
+    arena_release(&f.arena);
+  }
+}
+
 int main(void) {
   unsigned i, p[8] = {7, 3, 1, 4, 0, 6, 2, 5};
   unapproved();
+  failed_link();
+  lookup_boundary(0);
+  lookup_boundary(1);
   source_limit();
   scalar_inputs();
   permutation(8, p);
   for (i = 0; i <= 5; i++) enumerate(i, p, 0, 0);
   expect(maps == 155 && points == 727 && calls == 414, "case count");
   printf("contracts: %u bijections, %u transported points, %u scalar calls\n", maps, points, calls);
+  costs();
+  two_element_tables();
+  cyclic_tables();
+  raw_tables();
+  all_views();
   return 0;
 }

@@ -86,7 +86,10 @@ size, complete normal forms and a finite plan for each callable kit
 entry. The plan checks full input intervals and each intermediate.
 Use one reduction budget per file. Keep the embedded helpers private.
 An unknown bound is a refusal. The kit has no weight backend.
-S6 and S7 must separately establish the machine and realization bounds.
+S6 checks the [machine bounds](docs/LOOKUP.md#bounds-and-refusals).
+For S7 require the [integer bounds](docs/WEIGHTS.md#bounds) for
+generation, reading and every reachable prediction. Check the
+stored coefficients before release.
 
 ## 3. Type formers and kernel
 
@@ -119,8 +122,8 @@ observable result.
 
 Keep separate contexts for Dedekind equality and twisted execution.
 Use names, 0, 1, meet and join for `Path` and `PathP`. Use filling for
-path inversion. For the twisted computational interval, the proposed
-realization uses independent coordinates. For execution dimensions
+path inversion. The twisted computational interval uses independent
+coordinates. For execution dimensions
 x = (p,n) and y = (q,m), check the following operations.
 
 ```text
@@ -146,8 +149,7 @@ the complete maps as well as the endpoints. Use one proof file
 per context. Its judgments have no program elimination into the kit.
 Use the [kernel examples](test/kernel/computation.lang) for evidence.
 The kit's `Eq` is separate. Neither profile can declare an unchecked
-program former. S4 must derive each required carrier and operation
-and check its quotient laws before program use.
+program former. Section 4 gives the first finite program types.
 
 ## 4. Structures
 
@@ -165,12 +167,57 @@ check identity and composition. State the dual with reversed arrows,
 counit, coextension and the dual laws. Supply the corresponding
 proofs for both directions of observation.
 
-For the proposed finite monoid action, check unit and composition.
+For the finite monoid action, check unit and composition.
 Give the twist an involution. Check that it preserves the unit,
 reverses product order and exchanges the two observations. Refuse an
-action that separates equivalent representatives. S4 must supply
-the concrete cells, observation tables, duals and these proofs before
-exposing the operations.
+action that separates equivalent representatives.
+
+### S4 finite profile
+
+Use a basic two-point fibre A. Keep its label. A presentation
+`V : View A` has eight positions. Each of the two observation rows
+has type positions to `El A`. Every pair must occur twice. For
+example, take A to be `fiber 40 2` and use these rows.
+
+| Position | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| Forward, `El A` | 0 | 0 | 0 | 0 | 1 | 1 | 1 | 1 |
+| Reverse, `El A` | 0 | 0 | 1 | 1 | 0 | 0 | 1 | 1 |
+
+Form `CellQ V` and `DualQ V` separately. In either type identify
+positions exactly when **both** observations agree. Thus 0 and 1
+agree. Only the reverse observation separates 0 and 2. Keep the
+ordered pair as the value. There is no choice of a representative.
+Require equal presentations, including their indices. To change the
+fibre, transport both rows and the value along a checked universe
+path. Use `PathP` over that varying type.
+
+Take S to be the two directions. The cell monad is the reader
+`T A = A^S`. The unit repeats its input. Bind selects direction s
+of the continuation at the input's observation in s. Map binds
+the unit after the supplied map. The dual is the product comonad
+`D A = A x S`. Encode (a,s) by (a,a) for the forward direction and
+by (a,the other point) for the reverse direction. The counit reads
+a. Coextension applies the observer and keeps s. Reverse the arrows
+in the unit and extension laws to get the counit and coextension
+laws. The adjunction pairs `A -> T B` with `D A -> B`. Check that
+it pairs the units and preserves composition. Check both sets of
+laws. Limit the indices A, B and C to two-point fibres.
+Each quotient has four values. There are 16 continuations and 16
+dual observers per pair of indices.
+
+Use a monoid of one to six elements with a checked involution.
+Supply the whole product table and both actions. Check descent
+before the action laws. Reversing a cell exchanges its observations.
+Reversing a step exchanges the two actions and twists its element.
+Check both coordinates. The [permutation example](test/finite/action.lang)
+uses six elements and has two different products in opposite orders.
+
+See [the finite rules](docs/CELLS.md) for the judgments, complete
+enumerations, bounds and trust. The [guest example](examples/cells.lang)
+computes on classes. The two quotient types are the program formers.
+Tables and finite law comparisons are restricted kernel judgments.
+There is no general function, product or list former in this profile.
 
 The kit gives `pure`, `map` and `bind` on Option, Sum with a fixed
 error type, and List. It gives `filter` on Option and List, and a
@@ -179,6 +226,42 @@ A petition-lang implementation must justify the chosen carrier,
 finite bound and quotient law for each operation it uses. No kit
 operation is admitted merely because it runs.
 
+### S5 bounded words
+
+Use the [link rules](docs/LINKS.md). Start with the two points of
+a binary fibre. A dual step keeps the value and one direction. A
+reader step gives two values. In S5 use these steps only for the
+fixed link widths. No larger carrier enters a binary S4 table.
+Check both readings of each bit and the order of all fields.
+Take a quotient by the two observations at each exact index.
+Check descent before using a constructor, projection or parser.
+The link products and alternatives have fixed layouts and checked
+eliminations. Neither `On` nor `Together` supplies data.
+
+### S6 bounded sequences and tables
+
+Use the [finite presentations](docs/LOOKUP.md#finite-presentations)
+at the checked indices. Repeat the binary construction for each
+fixed field. A length selects the occupied slots of a sequence.
+A tag selects the active arm of a byte or stop. Observe the table
+headers in order and the occupied data in reverse order. Observe
+an address by ordinal and token. Observe a position by the count
+and the remaining length. The address fixes the record for the
+state, output and trace. Check both readings at every address.
+
+Keep the S5 product limits of eight leaves and 1,376 bytes. A table
+can take 4,404 bytes. Keep it as a separate index. The fixed cuts
+and both readings determine all occupied fields. Each elimination
+must descend to the classes. These rules add no general kit former.
+
+### S7 finite layer
+
+Use [Rom t](docs/WEIGHTS.md#guest-judgments) at one exact S6 table.
+Check the immutable tensor data and every address. Keep this large
+value outside products. Its only result operation gives a trace at
+the requested address of t. No external byte string, certificate
+or proof comparison can enter the guest as a layer.
+
 ## 5. Core types and link normalization
 
 A link is a checked value. A snapshot is a separate finite input with
@@ -186,7 +269,7 @@ a content identity and a matching collection index. A valid link alone
 cannot establish that the repository exists, that a collection is
 enabled or that the caller can read it.
 
-| Type | Meaning | Proposed checked representation |
+| Type | Meaning | Checked representation |
 |---|---|---|
 | `Codebase` | A GitHub repository link | A normalized owner and repository under the fixed host |
 | `Issues r` | Its issue collection | The issues tag indexed by r |
@@ -220,6 +303,14 @@ subset. See GitHub's
 [owner and repository comparison](https://docs.github.com/en/rest/repos/repos#get-a-repository)
 and [managed usernames](https://docs.github.com/en/enterprise-cloud%40latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication).
 The strict prefix and suffix policy is a language choice.
+
+In the kernel, `codebase "https://github.com/Acme/Shop"` introduces
+a value only after validation. The [boundary parser](docs/LINKS.md)
+can instead return a typed error. A byte literal has an explicit
+length. Do not decode it or use a NUL terminator to find its end.
+Keep the original bytes in the syntax record. Convert values by the
+two normalized fields. An input can change the record without changing
+the resulting value.
 
 ## 6. Core operations
 
@@ -264,10 +355,19 @@ PathP (fun i => Prod (Issues (p i))
       (pair (issuesOf s) (pair (discussionsOf s) (pullsOf s)))
 ```
 
-These schemas specify the proofs to implement. They require no
-additional primitive formers. Comparing rendered text alone loses
+The [guest laws](test/links/laws.lang) check both schemas. They use
+the derived layouts from section 4. Comparing rendered text alone loses
 the index. Test invalid grammar, wrong collection and wrong repository
 separately.
+
+Use `at p i` for the application written `p i` in the schema. A
+restricted law context can bind an arbitrary r, an accepted spelling
+of r, or two codebases with a path between them. The result must
+be a Path or PathP. These contexts give no program function type.
+Check the [structural argument](docs/LINKS.md) before reducing a
+parser on an arbitrary rendering or spelling. Check the four round
+trips, the canonical image of every accepted spelling and transport
+of the exact product. A successful example cannot prove a schema.
 
 ## 7. Machine, target and proofs
 
@@ -300,6 +400,29 @@ These are test sizes. The [reference table](docs/PLAN.md#7-gguf-target)
 identifies the three inputs by SHA-256. Their experiments measure
 recall on one CPU. They supply neither a general exactness proof nor
 a demonstrated insertion into a pretrained model.
+
+### S6 reference machine
+
+Use the [finite rules and byte formats](docs/LOOKUP.md). Take a
+separate local snapshot at a checked collection `c : Issues r`.
+An `IssueTable c N B` has 1 to 32 ordered rows. Each has 0 to B
+bytes, where B is 0 to 63. Use distinct address tokens 257 through
+65535. A byte has its own value as its token. Stop is 256. Use
+machine version 1 and decoding rules 1. Bind the canonical collection
+bytes, sizes, token map and complete rows in one snapshot identity.
+Keep the full index in each subsequent judgment.
+
+Use one input slot, B+1 context slots and B+1 predictions. These
+are separate bounds. Check every address against a direct reading
+of the snapshot before accepting a table. From position zero check
+each COUNT, EMIT, feedback byte, next position and halt. Require the
+exact output and one final stop. A fixed trace has B+1 rows. Require
+the specified padding after halt. No operation can resume a halt.
+An address law checks the exact dependent result at every address.
+Use `trace` to write a checked run. Use `check-trace` to check
+an external trace at the same table and address.
+No link supplies the table. No reference trace proves a model run,
+a weight certificate or a cryptographic statement.
 
 ### Weight certificate and file
 
@@ -334,6 +457,28 @@ proof covering the same cases. Check the encoded weights after storage
 conversion. Include zero bytes, empty and full records and the last
 stop. Refuse a missing case, an unsupported operation or a changed
 output. A successful run on a sample cannot certify the other inputs.
+
+### S7 standalone profile
+
+Use [profile 1](docs/WEIGHTS.md). The entry is a named, checked
+`IssueTable` definition. Its resolved record key selects one route
+to one 64-channel block. Bind its exact collection, ordered map,
+snapshot, checking rules, tensor set and arithmetic. Use the
+canonical PTW version 1 weights and separate PTC version 1
+certificate. Both use the same input, context and prediction
+limits as S6. Keep the single address token separate from stop
+and from the 256 possible feedback bytes.
+
+Use integer RMS normalization, causal hard attention, an absolute
+position embedding and a gated feed-forward map. Use the signed
+codes, rounding and range checks in the profile. Require a unique
+winner among 257 logits. Check each encoded coefficient and every
+reachable prediction. Construct the output and both trace padding
+regions from these decisions. Compare with the S6 direct scan at
+each address. Neither a digest nor a saved trace supplies a step.
+This local check issues no claim about inference or security.
+
+### Later insertion
 
 For insertion, open the selected base read-only. Use a new output file.
 Preserve its metadata and every original tensor. Add tensors and
@@ -442,9 +587,12 @@ Use SQLite for the first store. Move a closed, consistent database.
 Never copy a live store while ignoring its journals.
 The S1 experiment checks one rollback and a read-only reopen.
 
-### S3 storage profile
+### Storage profile
 
-Use [record version 1 and checking rules 1](docs/STORE.md#identity-version-1).
+Use [record version 2 and checking rules 5](docs/STORE.md#identity-version-2).
+S3 and S4 used record version 1 with rules 1 and 2 respectively.
+S5 and S6 used record version 2 with rules 3 and 4.
+Reject earlier records and rules. Recheck source in a fresh file.
 Use SHA-256 on the complete binary type and body record. Use local
 indices for binders and content digests for globals. Keep a separate
 slot reference for each occurrence. Two names with equal content can
@@ -452,10 +600,39 @@ have different dependents. Count type and body references as possible
 conversion inputs. Pin the embedded domain and refuse a rule mismatch.
 
 The [transaction rules](docs/STORE.md#relations-and-changes) apply to
-both S2 profiles. Resolve each profile in its own context. Check the
+both profiles. Resolve each profile in its own context. Check the
 submitted scope even if the type key did not change. Reuse no body
 in the affected closure. Replay the stored result with full bounds.
-Keep every weight target disabled until a certificate checker exists.
+Release a standalone target only after replay and a complete
+certificate check against its current resolved entry. Remove
+links to superseded keys in the same transaction.
+
+Include the original observation, product, twist and action rows in
+the resolved records. Keep the indices of all classes and maps. Keep
+the whole finite comparison, its domains, both endpoints and its proof.
+Check an affected comparison in full. An edit to a reverse reading can
+change a dependent law even if every forward reading stays the same.
+
+For [link records](docs/STORE.md#link-records), keep the original
+byte count and bytes, indices, parser request, proof parameters,
+families and both endpoints. Rules 4 retain the S5 grammar, case map,
+layouts, error order and structural checks. A normalized pair can
+have several source spellings. They give equal codebases and can
+give different keys. Keep the full dependency on a changed index.
+Check every affected structural law again.
+
+Rules 4 also fix the [snapshot and trace](docs/LOOKUP.md), the
+decoding and transition rules, the finite address checks and their
+bounds. Keep the canonical input, every index, the resolved operations
+and all proof arguments. Recheck every affected address. An old
+rule number cannot supply a current judgment.
+
+Rules 5 retain these checks and fix the S7 operations, work charges,
+integer profile, encodings and certificate relation. Keep the
+resolved layer, table and address arguments of each obligation.
+Recheck all its cases when a dependency changes. A name change
+does not change the program. A certificate for a different key
+cannot justify a target even if the return bytes agree.
 
 ## 9. Decisions and open items
 
@@ -513,12 +690,17 @@ The confirmed readings have the following effects.
   [checked profiles](docs/SAFETY.md). Preserve this boundary in the
   store and every later backend. General soundness remains unproved.
 - O2. The [finite kernel](docs/KERNEL.md) checks the cubical and
-  coordinate rules. S4 must give the quotient construction, duals,
-  monoid actions and proofs for the concrete structures.
-- O3. S3 checks a closed file with two compiler builds on one host.
+  coordinate rules. [S4](docs/CELLS.md) checks concrete quotients,
+  duals and actions. [S5](docs/LINKS.md) derives fixed link layouts
+  and checks the grammar and laws. [S6](docs/LOOKUP.md) derives
+  the table, state and trace. Give every further carrier its
+  own bounds, observations, descent checks and laws before use.
+- O3. The gate checks a closed file with two builds on one host.
   Verify transfer between hosts. Keep power-loss tests separate.
-- O4. Set machine limits and the fixed-point formats. Prove the
-  standalone case before testing routing and preservation on a base.
+- O4. The S6 machine has at most 32 rows and 63 payload bytes
+  per row. [S7](docs/WEIGHTS.md) checks the stored standalone
+  weights against every allowed trace under integer profile 1.
+  Check GGUF routing and preservation on a base in S8.
 - O5. Check the section 7 research parameters, masking and soundness
   against the 192-bit target. Keep the forward-pass proof separate.
 - O6. Select a host, provider and final price in S11. Measure use

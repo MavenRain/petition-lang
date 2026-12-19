@@ -1,0 +1,2 @@
+def bad : (r s : Codebase) ->
+  (p : Path Codebase s r) -> Path Codebase r s := fun r s p => refl

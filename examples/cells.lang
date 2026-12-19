@@ -1,0 +1,38 @@
+-- Two views with labels and different orders of the eight positions.
+def Signal : U 0 := fiber 40 2
+def Reply : U 0 := fiber 41 2
+def signals : View Signal := views Signal (row 0 0 0 0 1 1 1 1) (row 0 0 1 1 0 0 1 1)
+def replies : View Reply := views Reply (row 1 1 1 1 0 0 0 0) (row 1 1 0 0 1 1 0 0)
+def low : El Signal := point Signal 0
+def high : El Signal := point Signal 1
+def quiet : CellQ signals := classOf signals 0
+def ping : CellQ signals := classOf signals 2
+def aliasLaw : Path (CellQ signals) quiet (classOf signals 1) := refl
+def sameFront : Path (El Signal) (frontOf ping) (frontOf quiet) := refl
+def readings : Path (Together (El Signal) (El Signal)) (together (frontOf ping) (rearOf ping)) (together low high) := refl
+def classify : Probe signals Reply := probeOf signals Reply (row 0 0 1 1 1 1 0 0)
+def changed : El Reply := readWith classify ping
+def factor : Lift signals replies := descend signals replies (row 0 1 4 5 3 2 6 7)
+def relayed : CellQ replies := applyLift factor ping
+def send : Step Signal replies := steps Signal replies (row 1 6)
+def echoStep : Step Signal replies := steps Signal replies (row 0 7)
+def answer : CellQ replies := bindCell ping send
+def mirror : Arrow Signal Reply := arrowOf Signal Reply (row 1 0)
+def mapped : CellQ replies := mapCell ping replies mirror
+def exampleLaw : Path (Together (El Reply) (Together (CellQ replies) (CellQ replies))) (together changed (together relayed answer)) (together (point Reply 1) (together (classOf replies 5) mapped)) := refl
+def respect : Path (On (CellQ signals) (CellQ replies)) (fun signal => bindCell signal send) (fun signal => bindCell signal echoStep) := refl
+def context : DualQ signals := dualOf signals 3
+def extended : DualQ replies := extendCell context replies classify
+def dualLaw : Path (DualQ replies) extended (dualOf replies 3) := refl
+
+-- This path swaps the fibre labels and both observation values.
+def exchange : Equiv Signal Reply := iso Signal Reply 1 0
+def route : Path (U 0) Signal Reply := ua exchange
+def exactView : Path (View Reply) (reindex route 0 1 signals) replies := refl
+def arriving : PathP (fun i => CellQ (reindex route 0 i signals)) ping answer := line (fun j => reindex route 0 j ping)
+def dualArrival : PathP (fun i => DualQ (reindex route 0 i signals)) context extended := line (fun j => reindex route 0 j context)
+def rearPath : PathP (fun i => El (at route i)) high (point Reply 0) := line (fun j => rearOf (at arriving j))
+def endpointLaw : Path (CellQ replies) (at arriving 1) answer := refl
+def substCell : PathP (fun t => CellQ (reindex route 0 (meet t (join t 1)) signals)) ping answer := line (fun u => at arriving (meet u (join u 1)))
+def returned : CellQ signals := reindex route 1 0 (at substCell 1)
+def returnLaw : Path (CellQ signals) returned ping := refl

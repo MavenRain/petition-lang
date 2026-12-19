@@ -1,0 +1,1 @@
+def project : Codebase := codebase "https://github.com/acme/shop"

@@ -1,0 +1,2 @@
+def bad : Prod Codebase
+  (Prod Codebase (Prod Codebase (Prod Codebase (Prod Codebase (Prod Codebase (Prod Codebase (Prod Codebase Codebase))))))) := refl

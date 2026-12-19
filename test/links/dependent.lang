@@ -1,0 +1,4 @@
+def mainRepo : Codebase := codebase "https://github.com/Acme/Shop"
+def otherRepo : Codebase := codebase "https://github.com/Acme/Fork"
+def bad : Issues mainRepo :=
+  issuesOf otherRepo

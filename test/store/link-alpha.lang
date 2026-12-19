@@ -1,0 +1,3 @@
+def linkPath : PathP (fun axis => Issues (at routeTo axis)) tickets
+  (issuesOf peer) := line (fun level => moveLink routeTo 0 level tickets)
+def universal : (index : Codebase) -> Path (Parsed Codebase) (parseCodebase (render index)) (ok index) := fun x => refl

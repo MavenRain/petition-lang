@@ -1,0 +1,4 @@
+def A : U 0 := fiber 40 2
+def p : Path (U 0) A A := ua (iso A A 1 0)
+def idA : Arrow A A := arrowOf A A (row 0 1)
+def bad : PathP (fun i => Arrow A (at p i)) idA idA := line (fun j => arrowOf A (at p j) (row 0 1))

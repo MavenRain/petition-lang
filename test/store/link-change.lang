@@ -1,0 +1,2 @@
+def project : Codebase := codebase "https://github.com/Acme/Fork"
+def peer : Codebase := codebase "https://github.com/acme/fork"

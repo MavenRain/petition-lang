@@ -81,7 +81,7 @@ static const char *advice(const char *code) {
     {"STORE_TEST", "satisfy the test on the proposed input"},
     {"STORE_CONTRACT", "keep the subject and satisfy the contract"},
     {"STORE_NAME", "use a unique nonreserved name of at most 63 bytes"},
-    {"STORE_TARGET", "wait for the weight certificate checker"}
+    {"STORE_TARGET", "certify this exact issue table before a target request"}
   };
   size_t i;
   for (i = 0; i < sizeof known / sizeof known[0]; i++)

@@ -1,0 +1,30 @@
+-- This local table has an empty row, binary data and a full row.
+def lookupBase : Codebase := codebase "https://github.com/Acme/Shop"
+def lookupIssues : Issues lookupBase := issuesOf lookupBase
+def snapshot : IssueTable lookupIssues 3 4 :=
+  tableOf lookupIssues 3 4 "PIT1/1/1|https://github.com/acme/shop/issues|030401010002010200ffffff04007f80ff"
+
+def lookupLaw : (addr : Address snapshot) ->
+  Path (Prod (Output addr) (Prod (State addr) (Trace addr)))
+       (pair (outputOf (runTrace addr)) (pair (finalOf (runTrace addr)) (runTrace addr)))
+       (pair (outputOf (recordTrace addr)) (pair (halted addr) (recordTrace addr)))
+  := fun chosen => refl
+
+def noBytes : Address snapshot := address snapshot 257
+def binaryRow : Address snapshot := address snapshot 513
+def fullRow : Address snapshot := address snapshot 65535
+def emptyLaw : Path (Prod (Position noBytes) (Prod (Output noBytes) (Prod (Symbol noBytes) (State noBytes))))
+  (pair (COUNT (SELECT noBytes)) (pair (outputOf (runTrace noBytes)) (EMIT (SELECT noBytes))))
+  (pair (position noBytes 0) (pair (payload noBytes "") (pair (stopSymbol (stopAt noBytes)) (halted noBytes)))) := refl
+
+def binaryRun : Trace binaryRow := runTrace binaryRow
+def binaryOutput : Output binaryRow := outputOf binaryRun
+def fullOutput : Output fullRow := outputOf (runTrace fullRow)
+def binaryLaw : Path (Prod (Output binaryRow) (Prod (Octet binaryRow) (Prod (Octet binaryRow) (Stop binaryRow))))
+  (pair binaryOutput (pair (byteOf (outputAt binaryOutput (position binaryRow 0)))
+    (pair (byteOf (outputAt binaryOutput (position binaryRow 1)))
+          (stopOf (outputAt binaryOutput (position binaryRow 2))))))
+  (pair (payload binaryRow "00ff") (pair (octet binaryRow 0) (pair (octet binaryRow 255) (stopAt binaryRow)))) := refl
+def fullLaw : Path (Prod (Output fullRow) (Prod (Symbol fullRow) (State fullRow)))
+  (pair fullOutput (stepAt (runTrace fullRow) (position fullRow 4)))
+  (pair (payload fullRow "007f80ff") (pair (stopSymbol (stopAt fullRow)) (halted fullRow))) := refl

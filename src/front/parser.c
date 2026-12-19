@@ -8,7 +8,7 @@
               | group ('->' | '*') term
               | app ('->' term)?
      app     := atom atom*
-     atom    := NAME | NAT | 'Type' NAT | 'Sigma' group atom | '(' term ')' */
+     atom    := NAME | NAT | BYTES | 'Type' NAT | 'Sigma' group atom | '(' term ')' */
 #include <string.h>
 
 #include "front/parser.h"
@@ -137,6 +137,7 @@ static int starts_atom(TokKind kind) {
   switch (kind) {
     case TOK_IDENT:
     case TOK_NAT:
+    case TOK_BYTES:
     case TOK_LPAREN:
     case TOK_KW_TYPE:
     case TOK_KW_SIGMA:
@@ -288,6 +289,10 @@ static const Term *parse_leaf(Parser *p, TermKind kind) {
   if (term == NULL) return NULL;
   term->nat = tok->nat;
   term->name = kind == TERM_VAR ? token_text(p, tok) : NULL;
+  if (kind == TERM_BYTES) {
+    term->literal.data = (const unsigned char *)tok->text + 1;
+    term->literal.size = tok->len - 2;
+  }
   bump(p);
   return kind == TERM_VAR && term->name == NULL ? NULL : term;
 }
@@ -297,6 +302,7 @@ static const Term *parse_atom(Parser *p) {
   switch (tok->kind) {
     case TOK_IDENT: return parse_leaf(p, TERM_VAR);
     case TOK_NAT: return parse_leaf(p, TERM_NAT);
+    case TOK_BYTES: return parse_leaf(p, TERM_BYTES);
     case TOK_LPAREN: return parse_paren(p);
     case TOK_KW_TYPE: return parse_universe(p);
     case TOK_KW_SIGMA: return parse_sigma(p);
@@ -439,6 +445,7 @@ static int parse_decl(Parser *p, Decl *d) {
     case TOK_EOF:
     case TOK_IDENT:
     case TOK_NAT:
+    case TOK_BYTES:
     case TOK_LPAREN:
     case TOK_RPAREN:
     case TOK_COLON:

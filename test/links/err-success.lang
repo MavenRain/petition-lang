@@ -1,0 +1,2 @@
+def bad : Parsed Codebase := err Codebase
+  ok

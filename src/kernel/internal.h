@@ -30,15 +30,51 @@ typedef struct {
   Fiber fiber;
   Perm map;
   uint8_t element;
+  /* Immutable after formation. Substitution can share the bytes. */
+  uint8_t *table;
 } Point;
 
-typedef enum { U_SMALL, U_LARGE, EL, EQUIV, PATH, TWIST_LAW } Sort;
+typedef enum {
+  U_SMALL, U_LARGE, EL, EQUIV, PATH, TWIST_LAW, FINITE, CASE_LAW, LINK, LINK_LAW, ADDRESS_LAW
+} Sort;
+typedef enum {
+  L_CODEBASE, L_ISSUES, L_DISCUSSIONS, L_PULLS, L_SPELLING, L_BYTES,
+  L_OWNER, L_REPO_NAME, L_TAG, L_PARSED, L_PROD, L_LOOKUP
+} LinkKind;
+typedef enum {
+  Q_TABLE, Q_ADDRESS, Q_ROM, Q_POSITION, Q_OCTET, Q_STOP, Q_SYMBOL, Q_STATE, Q_OUTPUT, Q_TRACE
+} LookupKind;
+typedef struct {
+  LookupKind kind;
+  uint8_t rows, bound;
+} LookupIndex;
+typedef enum { BASE_CONTEXT, SPELL_CONTEXT, PATH_CONTEXT } LinkContext;
+typedef struct LinkValue LinkValue;
+typedef enum {
+  VIEW, CELL_Q, DUAL_Q, ARROW, STEP, PROBE, LIFT, MONOID, MEMBER, ACTION
+} FiniteKind;
 typedef struct Cell Cell;
 typedef struct Type Type;
+typedef struct CasePart CasePart;
+/* The inputs of a checked family and its exact observation types. */
+struct CasePart {
+  Type *type;
+  const Term *a, *b;
+  CasePart *first, *second;
+};
 struct Type {
   Sort sort;
   Cell *left, *right;
   Type *family;
+  int dependent;
+  FiniteKind kind;
+  unsigned bytes;
+  CasePart *shape;
+  LinkKind link_kind;
+  LookupIndex lookup;
+  LinkContext prefix;
+  unsigned leaves;
+  Type *first, *second;
 };
 
 /* For a small code map goes from one common numbering to the fibre at
@@ -47,7 +83,11 @@ struct Type {
 struct Cell {
   Type *type;
   unsigned dims;
+  unsigned cases;
   Cell *line;
+  /* A discrete section has one value for every vertex. Its indices
+     are cells in the type and are still subject to substitution. */
+  const LinkValue *link;
   Point at[];
 };
 
@@ -76,9 +116,13 @@ typedef struct {
   const Local *locals;
   const char *dim[DIMENSIONS];
   unsigned dims, work;
+  int words_checked, grammar_checked;
 } Kernel;
 
 /* Failure leaves the machine unchecked. All objects live in its arena. */
+#if defined(__clang__) || defined(__GNUC__)
+__attribute__((noreturn))
+#endif
 void refuse(Kernel *k, const char *code, const char *cause);
 void *allocate(Kernel *k, size_t bytes);
 void charge(Kernel *k, unsigned amount);
@@ -86,6 +130,7 @@ Form form(Kernel *k, const Term *t);
 int is(Form f, const char *name, unsigned arity);
 unsigned literal(Kernel *k, const Term *t, unsigned max);
 void binder(Kernel *k, const Term *t);
+void fresh_binder(Kernel *k, const Term *t);
 void extend(Kernel *k, const Term *t);
 uint32_t dimension(Kernel *k, const Term *t);
 Face *face(Kernel *k, const Term *t);
@@ -115,5 +160,20 @@ Cell *make_path(Kernel *k, Type *type, Cell *line);
 Cell *make_ua(Kernel *k, Cell *e);
 Cell *system_term(Kernel *k, Form f);
 Cell *twist_law(Kernel *k, const Decl *d);
+int finite_head(const char *name);
+int finite_reserved(const char *name);
+const char *finite_name(FiniteKind kind);
+Type *finite_type(Kernel *k, Form f);
+Cell *finite_term(Kernel *k, Form f);
+Cell *case_law(Kernel *k, const Decl *d);
+int link_head(const char *name);
+int link_reserved(const char *name);
+Type *link_type(Kernel *k, Form f);
+Cell *link_term(Kernel *k, Form f);
+Cell *link_law(Kernel *k, const Decl *d);
+Cell *address_law(Kernel *k, const Decl *d);
+Cell *lookup_term(Kernel *k, Form f);
+int link_equal(Kernel *k, const Type *t, const LinkValue *x, const LinkValue *y);
+void word_basis(Kernel *k);
 
 #endif

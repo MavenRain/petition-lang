@@ -1,0 +1,12 @@
+def originRepo : Codebase := codebase "https://github.com/a/x"
+def hostError : Path (Parsed Codebase) (parseCodebase "https://GitHub.com/a/x") (err Codebase badPrefix) := refl
+def ownerError : Path (Parsed Codebase) (parseCodebase "https://github.com/a--a/x") (err Codebase badOwner) := refl
+def nameError : Path (Parsed Codebase) (parseCodebase "https://github.com/a/x.gIt") (err Codebase badRepo) := refl
+def suffixError : Path (Parsed Codebase) (parseCodebase "https://github.com/a/x/") (err Codebase badSuffix) := refl
+def missing : Path (Parsed (Pulls originRepo)) (parsePulls originRepo "https://github.com/a/x") (err (Pulls originRepo) badSuffix) := refl
+def extra : Path (Parsed (Discussions originRepo)) (parseDiscussions originRepo "https://github.com/a/x/discussions/1") (err (Discussions originRepo) badSuffix) := refl
+def differentKind : Path (Parsed (Pulls originRepo)) (parsePulls originRepo "https://github.com/a/x/issues") (err (Pulls originRepo) wrongKind) := refl
+def differentBase : Path (Parsed (Discussions originRepo)) (parseDiscussions originRepo "https://github.com/b/x/discussions") (err (Discussions originRepo) wrongRepo) := refl
+def dot : Path (Parsed Codebase) (parseCodebase "https://github.com/a/.") (err Codebase badRepo) := refl
+def parent : Path (Parsed Codebase) (parseCodebase "https://github.com/a/..") (err Codebase badRepo) := refl
+def exact : Path (Parsed (Issues originRepo)) (parseIssues originRepo "https://github.com/A/X/issues") (ok (issuesOf originRepo)) := refl

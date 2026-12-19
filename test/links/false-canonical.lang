@@ -1,0 +1,3 @@
+def bad : (r : Codebase) -> (a : Spelling r) -> Path LinkBytes (spell a r) (render r) :=
+  fun r a =>
+  refl

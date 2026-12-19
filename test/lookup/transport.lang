@@ -1,0 +1,34 @@
+def r : Codebase := codebase "https://github.com/A/x"
+def s : Codebase := codebase "https://github.com/a/X"
+def roots : Path Codebase r s := refl
+def issuePath : PathP (fun i => Issues (at roots i)) (issuesOf r) (issuesOf s) :=
+  line (fun j => moveLink roots 0 j (issuesOf r))
+def t : IssueTable (issuesOf r) 1 2 :=
+  tableOf (issuesOf r) 1 2 "PIT1/1/1|https://github.com/a/x/issues|010201010200ff"
+def u : IssueTable (issuesOf s) 1 2 :=
+  tableOf (issuesOf s) 1 2 "PIT1/1/1|https://github.com/a/x/issues|010201010200ff"
+def tables : PathP (fun i => IssueTable (at issuePath i) 1 2) t u :=
+  line (fun j => moveLookup issuePath 0 j t)
+def here : Address t := address t 257
+def there : Address u := address u 257
+def addresses : PathP (fun i => Address (at tables i)) here there :=
+  line (fun j => moveLookup tables 0 j here)
+def results : PathP
+  (fun i => Prod (Trace (at addresses i)) (Prod (Output (at addresses i)) (State (at addresses i))))
+  (pair (runTrace here) (pair (outputOf (runTrace here)) (finalOf (runTrace here))))
+  (pair (recordTrace there) (pair (payload there "00ff") (halted there))) :=
+  line (fun j => moveLookup addresses 0 j
+    (pair (runTrace here) (pair (outputOf (runTrace here)) (finalOf (runTrace here)))))
+def states : PathP (fun i => Prod (Position (at addresses i)) (Prod (Symbol (at addresses i)) (State (at addresses i))))
+  (pair (COUNT (SELECT here)) (EMIT (SELECT here)))
+  (pair (position there 0) (stepAt (recordTrace there) (position there 0))) :=
+  line (fun k => pair (COUNT (SELECT (at addresses k))) (EMIT (SELECT (at addresses k))))
+def tags : PathP (fun k => Prod (Octet (at addresses k)) (Stop (at addresses k)))
+  (pair (octet here 0) (stopAt here)) (pair (octet there 0) (stopAt there)) :=
+  line (fun i => moveLookup addresses 0 (meet 1 (join i 0)) (pair (octet here 0) (stopAt here)))
+def squareOfAddresses : PathP (fun i => PathP (fun j => Address (at tables (meet i j))) here (at addresses i))
+  (line (fun j => here)) addresses := line (fun i => line (fun j => at addresses (meet i j)))
+def returnTrip : Path (Prod (Address t) (Prod (Trace here) (Prod (Output here) (State here))))
+  (pair (moveLookup tables 1 0 (at (at squareOfAddresses 1) 1))
+        (moveLookup addresses 1 0 (at results 1)))
+  (pair here (at results 0)) := refl

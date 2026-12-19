@@ -37,6 +37,10 @@ static Cell *lookup(Kernel *k, const char *name) {
     refuse(k, "K_SCOPE", "unbound kernel variable");
   }
   if (x->type->sort == TWIST_LAW) refuse(k, "K_DIMENSION", "an execution law is not an equality term");
+  if (x->type->sort == CASE_LAW)
+    refuse(k, "K_TYPE", "a finite list of path checks is not a term");
+  if (x->type->sort == LINK_LAW || x->type->sort == ADDRESS_LAW)
+    refuse(k, "K_TYPE", "a structural law cannot supply program data");
   if (x->dims != k->dims) {
     Sub s = weaken(k, x->dims, k->dims);
     return subst(k, x, &s);
@@ -58,6 +62,7 @@ static Type *path_type(Kernel *k, Form f) {
   }
   if (family->sort == U_LARGE) refuse(k, "K_UNIVERSE", "no paths in the upper classifier");
   type = type_of(k, PATH, NULL, NULL);
+  type->dependent = is(f, "PathP", 3);
   type->family = family;
   at = subst_type(k, family, &zero);
   type->left = check_cell(k, f.arg[1], at);
@@ -82,6 +87,8 @@ Type *read_type(Kernel *k, const Term *t) {
     return type_of(k, EQUIV, a, b);
   }
   if (is(f, "Path", 3) || is(f, "PathP", 3)) return path_type(k, f);
+  if (link_head(f.name)) return link_type(k, f);
+  if (finite_head(f.name)) return finite_type(k, f);
   refuse(k, "K_FORM", "a proof file needs a kernel type at each declaration");
   return NULL;
 }
@@ -236,7 +243,7 @@ Cell *infer_cell(Kernel *k, const Term *t) {
   Form f = form(k, t);
   unsigned v, n = 1u << k->dims;
   Cell *x, *a;
-  if (!f.count) return lookup(k, f.name);
+  if (!f.count && strcmp(f.name, "SELECT")) return lookup(k, f.name);
   if (is(f, "U", 1)) {
     if (f.arg[0]->kind != TERM_NAT || f.arg[0]->nat)
       refuse(k, "K_UNIVERSE", "the upper universe has no type in this fragment");
@@ -282,5 +289,10 @@ Cell *infer_cell(Kernel *k, const Term *t) {
   }
   if (is(f, "recTrunc", 3) || is(f, "erase", 3) ||
       is(f, "recTrunc", 4) || is(f, "erase", 4)) return eliminate(k, f);
-  return system_term(k, f);
+  x = lookup_term(k, f);
+  if (x) return x;
+  x = link_term(k, f);
+  if (x) return x;
+  x = finite_term(k, f);
+  return x ? x : system_term(k, f);
 }

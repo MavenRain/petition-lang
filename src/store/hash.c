@@ -1,7 +1,7 @@
 /* SHA-256 over one bounded record. Use byte loads on both byte orders. */
 #include <stdint.h>
 #include <string.h>
-#include "store/store.h"
+#include "store/hash.h"
 
 static const uint32_t k[64] = {
   0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,

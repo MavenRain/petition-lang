@@ -1,0 +1,29 @@
+-- This program constructs links locally. It has no snapshot.
+def project : Codebase := codebase "https://github.com/Acme/Shop"
+def shop : Codebase := codebase "https://github.com/acme/shop"
+def sameProject : Path Codebase project shop := refl
+def tickets : Issues project := issuesOf project
+def topics : Discussions project := discussionsOf project
+def changes : Pulls project := pullsOf project
+def collections : Prod (Issues project) (Prod (Discussions project) (Pulls project)) :=
+  pair tickets (pair topics changes)
+def ticketLink : LinkBytes := render (first collections)
+def topicLink : LinkBytes := render (first (second collections))
+def changeLink : LinkBytes := render (second (second collections))
+def links : Prod LinkBytes (Prod LinkBytes LinkBytes) :=
+  pair ticketLink (pair topicLink changeLink)
+def trips : Path (Prod (Parsed (Issues project))
+                       (Prod (Parsed (Discussions project)) (Parsed (Pulls project))))
+                 (pair (parseIssues project ticketLink)
+                       (pair (parseDiscussions project topicLink) (parsePulls project changeLink)))
+                 (pair (ok tickets) (pair (ok topics) (ok changes))) := refl
+def linkPath : PathP (fun i => Prod (Issues (at sameProject i))
+                                   (Prod (Discussions (at sameProject i)) (Pulls (at sameProject i))))
+                     collections
+                     (pair (issuesOf shop) (pair (discussionsOf shop) (pullsOf shop))) :=
+  line (fun i => moveLink sameProject 0 i collections)
+def atShop : Prod (Issues shop) (Prod (Discussions shop) (Pulls shop)) :=
+  at linkPath 1
+def forkResult : Parsed (Issues project) :=
+  parseIssues project "https://github.com/acme/fork/issues"
+def forkLaw : Path (Parsed (Issues project)) forkResult (err (Issues project) wrongRepo) := refl

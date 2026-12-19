@@ -1,0 +1,46 @@
+-- Permutations of 00, 01, 10. Fix 11. Multiply by composition.
+def A : U 0 := fiber 40 2
+def V : View A := views A (row 0 0 0 0 1 1 1 1) (row 0 0 1 1 0 0 1 1)
+def Group : U 0 := fiber 50 6
+def M : Monoid Group := monoidOf Group 0
+  (rows (row 0 1 2 3 4 5)
+        (row 1 0 4 5 2 3)
+        (row 2 5 0 4 3 1)
+        (row 3 4 5 0 1 2)
+        (row 4 3 1 2 5 0)
+        (row 5 2 3 1 0 4))
+  (row 0 3 2 1 4 5)
+-- The left action uses the permutation. The right uses its inverse.
+def motion : Action M V := actionOf M V
+  (rows (row 0 1 2 3 4 5 6 7)
+        (row 2 3 0 1 4 5 6 7)
+        (row 0 1 4 5 2 3 6 7)
+        (row 4 5 2 3 0 1 6 7)
+        (row 2 3 4 5 0 1 6 7)
+        (row 4 5 0 1 2 3 6 7))
+  (rows (row 0 1 2 3 4 5 6 7)
+        (row 2 3 0 1 4 5 6 7)
+        (row 0 1 4 5 2 3 6 7)
+        (row 4 5 2 3 0 1 6 7)
+        (row 4 5 0 1 2 3 6 7)
+        (row 2 3 4 5 0 1 6 7))
+def a : Member M := member M 1
+def b : Member M := member M 2
+def ab : Member M := times a b
+def ba : Member M := times b a
+def order : Path (Together (Member M) (Member M)) (together ab ba) (together (member M 4) (member M 5)) := refl
+def units : Path (On (Member M) (Together (Member M) (Member M))) (fun m => together (times (unitOf M) m) (times m (unitOf M))) (fun m => together m m) := refl
+def assoc : Path (On (Member M) (On (Member M) (On (Member M) (Member M)))) (fun m n h => times (times m n) h) (fun m n h => times m (times n h)) := refl
+def involution : Path (On (Member M) (Member M)) (fun m => twist (twist m)) (fun m => m) := refl
+def fixedUnit : Path (Member M) (twist (unitOf M)) (unitOf M) := refl
+def anti : Path (On (Member M) (On (Member M) (Member M))) (fun m n => twist (times m n)) (fun m n => times (twist n) (twist m)) := refl
+def actionUnit : Path (On (CellQ V) (Together (CellQ V) (CellQ V))) (fun q => together (advance motion (unitOf M) q) (retreat motion (unitOf M) q)) (fun q => together q q) := refl
+def composition : Path (On (Member M) (On (Member M) (On (CellQ V) (Together (CellQ V) (CellQ V))))) (fun m n q => together (advance motion (times m n) q) (retreat motion (times m n) q)) (fun m n q => together (advance motion m (advance motion n q)) (retreat motion n (retreat motion m q))) := refl
+def exchange : Path (On (Member M) (On (CellQ V) (CellQ V))) (fun m q => turnCell (advance motion m q)) (fun m q => retreat motion (twist m) (turnCell q)) := refl
+def dualExchange : Path (On (Member M) (On (DualQ V) (DualQ V))) (fun m q => turnCell (retreat motion m q)) (fun m q => advance motion (twist m) (turnCell q)) := refl
+def observeSwap : Path (On (DualQ V) (DualQ V)) (fun q => turnCell q) (fun q => dualPair V (rearOf q) (frontOf q)) := refl
+def x : CellQ V := classOf V 0
+def outgoing : CellQ V := advance motion ab x
+def incoming : CellQ V := retreat motion ab x
+def moved : Path (Together (CellQ V) (CellQ V)) (together outgoing incoming) (together (classOf V 2) (classOf V 4)) := refl
+def respects : Path (On (Member M) (DualQ V)) (fun m => retreat motion m (dualOf V 4)) (fun m => retreat motion m (dualOf V 5)) := refl

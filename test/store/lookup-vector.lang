@@ -1,0 +1,10 @@
+def project : Codebase := codebase "https://github.com/acme/shop"
+def tickets : Issues project := issuesOf project
+def snapshot : IssueTable tickets 3 4 :=
+  tableOf tickets 3 4 "PIT1/1/1|https://github.com/acme/shop/issues|030401010002010200ffffff04007f80ff"
+def binaryRow : Address snapshot := address snapshot 513
+def savedTrace : Trace binaryRow := readTrace binaryRow
+  "505452010101030497050d053ada774746311da4e92a13a693065e397ef1d822b18505de4553036402010100000200ff0000010002010000000101000000ff00010200ff010001ffffffffffffffffffffffffffff"
+def savedLaw : Path (Prod (Trace binaryRow) (Prod (Output binaryRow) (State binaryRow)))
+  (pair savedTrace (pair (outputOf savedTrace) (finalOf savedTrace)))
+  (pair (runTrace binaryRow) (pair (payload binaryRow "00ff") (halted binaryRow))) := refl

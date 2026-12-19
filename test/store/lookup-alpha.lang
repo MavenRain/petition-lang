@@ -1,0 +1,5 @@
+def agree : (key : Address snap) ->
+  Path (Prod (Trace key) (State key)) (pair (runTrace key) (finalOf (runTrace key)))
+       (pair (recordTrace key) (halted key)) := fun addressArg => refl
+def carried : PathP (fun k => Trace (at sameAddress k)) events events :=
+  line (fun m => moveLookup sameAddress 0 m events)

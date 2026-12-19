@@ -1,0 +1,8 @@
+def agrees : (alias : Address romTable) ->
+  Path (Prod (Trace alias) (Prod (Output alias) (Prod (State alias) (Prod (Position alias) (Prod (Symbol alias) (State alias))))))
+    (pair (romTrace block alias) (pair (outputOf (romTrace block alias))
+      (pair (finalOf (romTrace block alias))
+        (pair (COUNT (SELECT alias)) (stepAt (romTrace block alias) (position alias 0))))))
+    (pair (recordTrace alias) (pair (outputOf (recordTrace alias))
+      (pair (halted alias) (pair (position alias 0) (EMIT (SELECT alias))))))
+  := fun provided => refl

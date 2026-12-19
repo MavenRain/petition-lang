@@ -18,6 +18,7 @@ static char out[CAP], err[CAP], buf[CAP], previous[4096];
 static char tmp[] = "build/s2-XXXXXX", dst[128], src[128];
 static const char sentinel[] = "existing destination\n\0tail";
 static unsigned cases, failures, refusals, examples;
+static size_t output_size;
 static int baseline;
 
 static void need(int ok, const char *what) {
@@ -50,7 +51,9 @@ static int run(char *const args[]) {
   need(waitpid(child, &status, 0) == child && WIFEXITED(status), "child signal");
   n = read_all(o, out);
   m = read_all(e, err);
-  need(n == strlen(out) && m == strlen(err), "unexpected NUL");
+  output_size = n;
+  need((!strcmp(args[1], "trace") || !strcmp(args[1], "weights") ||
+        !strcmp(args[1], "certificate") || n == strlen(out)) && m == strlen(err), "unexpected NUL");
   cases++;
   return WEXITSTATUS(status);
 }
@@ -260,22 +263,237 @@ static void kit(void) {
   invalid("nope", NULL, NULL, NULL, 1, "EVAL_ENTRY");
 }
 
+static void finite_limits(void) {
+  static const char *causes[] = {"syntax is too deep", "work limit", "document is too large"};
+  unsigned i, j;
+  for (i = 0; i < sizeof causes / sizeof *causes; i++) {
+    FILE *f = fopen(src, "w");
+    need(f && fputs("def A : U 0 := fiber 40 2\n"
+                    "def V : View A := views A (row 0 0 0 0 1 1 1 1) (row 0 0 1 1 0 0 1 1)\n", f) >= 0,
+         "finite prelude");
+    if (!i) {
+      fputs("def bad : CellQ V := ", f);
+      for (j = 0; j < 100; j++) fputs("turnCell (", f);
+      fputs("classOf V 0", f);
+      for (j = 0; j < 100; j++) fputc(')', f);
+      fputc('\n', f);
+    } else if (i == 1) {
+      for (j = 0; j < 100; j++)
+        fprintf(f, "def law%u : Path (On (Lift V V) (On (CellQ V) (CellQ V))) "
+                "(fun f q => applyLift f q) (fun g r => applyLift g r) := refl\n", j);
+    } else {
+      for (j = 0; j < 3000; j++)
+        fprintf(f, "def reading%u : CellQ V := classOf V 7\n", j);
+    }
+    need(!ferror(f) && !fclose(f), "finite stress input");
+    refused(src, "K_BOUND");
+    verify(strstr(err, causes[i]) != NULL, src, "bound", causes[i]);
+    need(!unlink(src), "remove finite stress input");
+  }
+}
+
+static void structures(void) {
+  char path[192], name[96], code[64], prefix[128];
+  int line, col;
+  FILE *f;
+  char *sample = "examples/cells.lang", *act = "test/finite/action.lang";
+  char *files[] = {sample, act, "test/finite/monad.lang", "test/finite/dual.lang",
+                   "test/finite/interval.lang", "test/store/observations.lang",
+                   "test/finite/varying.lang", "test/finite/projection.lang"};
+  unsigned i, start = cases, bad = failures, n = refusals;
+  for (i = 0; i < sizeof files / sizeof *files; i++) {
+    char *cmd[] = {CLI, "check", files[i], NULL};
+    verify(!run(cmd) && !*err && !strcmp(out, "ok\n"), files[i], "check", "ok");
+    cmd[1] = "build";
+    verify(!run(cmd) && !*err && strstr(out, "\"petition-kernel\":1"),
+           files[i], "build", "checked judgment report");
+    if (files[i] == sample)
+      verify(strstr(out, "\"name\":\"readings\",\"type\":\"Path (Together (El (fiber 40 2)) "
+                         "(El (fiber 40 2)))\",\"normal\":\"refl 1 case\"") != NULL,
+             sample, "type", "exact observation types");
+    if (!strcmp(files[i], "test/finite/monad.lang"))
+      verify(strstr(out, "\"name\":\"assoc\",\"type\":\"Path (On (CellQ (View (fiber 40 2)") &&
+             strstr(out, "On (Step (fiber 41 2) (View (fiber 42 2)"), files[i],
+             "type", "exact finite inputs");
+  }
+  value(sample, "changed", NULL, NULL, NULL, "point (fiber 41 2) 1\n");
+  value(sample, "answer", NULL, NULL, NULL, "cell (fiber 41 2) 1 0\n");
+  value(sample, "relayed", NULL, NULL, NULL, "cell (fiber 41 2) 0 1\n");
+  value(sample, "extended", NULL, NULL, NULL, "dual (fiber 41 2) 1 0\n");
+  value(sample, "returned", NULL, NULL, NULL, "cell (fiber 40 2) 0 1\n");
+  value(act, "ab", NULL, NULL, NULL, "member (fiber 50 6) 4\n");
+  value(act, "ba", NULL, NULL, NULL, "member (fiber 50 6) 5\n");
+  value(act, "outgoing", NULL, NULL, NULL, "cell (fiber 40 2) 0 1\n");
+  value(act, "incoming", NULL, NULL, NULL, "cell (fiber 40 2) 1 0\n");
+  value("test/finite/monad.lang", "assoc", NULL, NULL, NULL, "refl 1024 cases\n");
+  value("test/finite/dual.lang", "coassoc", NULL, NULL, NULL, "refl 1024 cases\n");
+  value("test/finite/varying.lang", "boundary", NULL, NULL, NULL, "refl 4096 cases\n");
+  f = fopen("test/finite/expect.txt", "r");
+  need(f != NULL, "finite cases");
+  while (fscanf(f, "%95s %63s %d:%d", name, code, &line, &col) == 4) {
+    snprintf(path, sizeof path, "test/finite/%s", name);
+    refused(path, code);
+    snprintf(prefix, sizeof prefix, "langc: %s: bad: %d:%d: ", code, line, col);
+    verify(!strncmp(previous, prefix, strlen(prefix)), path, "diagnostic", prefix);
+  }
+  need(feof(f) && !fclose(f) && refusals - n == 54, "finite refusal list");
+  finite_limits();
+  printf("S4 %u commands, %u refusal fixtures, %u failures\n",
+         cases - start, refusals - n, failures - bad);
+}
+
+static void link_limits(void) {
+  static const char *causes[] = {
+    "bad: 3:887: kernel syntax is too deep",
+    "n226: 229:78: the kernel work limit was reached",
+    "n1199: 1202:26: the kernel document is too large",
+    "twice: 5:189: the kernel normal form is too large"
+  };
+  unsigned i, j, k;
+  for (i = 0; i < sizeof causes / sizeof *causes; i++) {
+    FILE *f = fopen(src, "wb");
+    need(f != NULL, "link bound input");
+    fputs("def r : Codebase := codebase \"https://github.com/", f);
+    for (j = 0; j < 39; j++) fputc('A', f);
+    fputc('/', f);
+    for (j = 0; j < 100; j++) fputc('X', f);
+    fputs("\"\ndef longLink : LinkBytes := render (discussionsOf r)\n", f);
+    if (!i) {
+      fputs("def bad : Codebase := ", f);
+      for (j = 0; j < 100; j++) fputs("baseOf (issuesOf (", f);
+      fputs("r", f);
+      for (j = 0; j < 100; j++) fputs("))", f);
+      fputc('\n', f);
+    } else if (i == 1) {
+      for (j = 0; j < 400; j++) {
+        fprintf(f, "def n%u : Codebase := ", j);
+        for (k = 0; k < 12; k++) fputs("orLink (parseCodebase (render (", f);
+        fputs("r", f);
+        for (k = 0; k < 12; k++) fputs("))) r", f);
+        fputc('\n', f);
+      }
+    } else if (i == 2) {
+      for (j = 0; j < 1600; j++) fprintf(f, "def n%u : LinkBytes := longLink\n", j);
+    } else {
+      const char *type = "Prod (Prod (Prod LinkBytes LinkBytes) (Prod LinkBytes LinkBytes)) "
+                         "(Prod (Prod LinkBytes LinkBytes) (Prod LinkBytes LinkBytes))";
+      const char *half = "(pair (pair longLink longLink) (pair longLink longLink))";
+      fprintf(f, "def eightLinks : %s := pair %s %s\n", type, half, half);
+      fprintf(f, "def once : Path (%s) eightLinks eightLinks := refl\n", type);
+      fprintf(f, "def twice : Path (Path (%s) eightLinks eightLinks) once once := refl\n", type);
+    }
+    need(!ferror(f) && !fclose(f), "write link stress input");
+    refused(src, "K_BOUND");
+    verify(strstr(err, causes[i]) != NULL, src, "bound", causes[i]);
+    need(!unlink(src), "remove link stress input");
+  }
+}
+
+static void link_bytes(void) {
+  static const unsigned char bad[] = {0, 1, 9, 32, 92, 127, 128, 255};
+  unsigned i;
+  FILE *f = fopen(src, "wb");
+  need(f != NULL, "link byte input");
+  for (i = 0; i < sizeof bad; i++) {
+    fprintf(f, "def byte%u : Path (Parsed Codebase) (parseCodebase \"https://github.com/a/x", i);
+    fputc(bad[i], f);
+    fputs("y\") (err Codebase badRepo) := refl\n", f);
+  }
+  need(!ferror(f) && !fclose(f), "write link byte input");
+  {
+    char *cmd[] = {CLI, "check", src, NULL};
+    verify(!run(cmd) && !*err && !strcmp(out, "ok\n"), src, "check", "typed byte errors");
+  }
+  f = fopen(src, "wb");
+  need(f != NULL, "NUL input");
+  fputs("def bad : Codebase := codebase \"https://github.com/a/x", f);
+  fputc(0, f);
+  fputs("y\"\n", f);
+  need(!ferror(f) && !fclose(f), "write NUL");
+  refused(src, "K_LINK");
+  verify(strstr(previous, "bad: 1:32:") != NULL, src, "NUL site", "1:32");
+  need(!unlink(src), "remove link byte input");
+}
+
+static void links(void) {
+  char *sample = "examples/links.lang", *boundary = "test/links/boundaries.lang";
+  char *files[] = {sample, boundary, "test/links/laws.lang", "test/links/substitution.lang",
+                   "test/links/parse.lang", "test/store/links.lang"};
+  char name[96], code[64], path[192], prefix[128];
+  unsigned i, start = cases, bad = failures, n = refusals;
+  int line, col;
+  FILE *f;
+  for (i = 0; i < sizeof files / sizeof *files; i++) {
+    char *cmd[] = {CLI, "check", files[i], NULL};
+    verify(!run(cmd) && !*err && !strcmp(out, "ok\n"), files[i], "check", "ok");
+    cmd[1] = "build";
+    verify(!run(cmd) && !*err && strstr(out, "\"petition-kernel\":1"),
+           files[i], "build", "link judgments");
+    if (i == 2) {
+      verify(strstr(out, "Prod (Parsed (Issues r)) (Prod (Parsed (Discussions r)) (Parsed (Pulls r)))") &&
+             strstr(out, "Prod (Issues r) (Prod (Discussions r) (Pulls r))") &&
+             strstr(out, "Path Codebase r s") && strstr(out, "Spelling r"),
+             files[i], "type", "exact structural judgments");
+    }
+  }
+  value(sample, "ticketLink", NULL, NULL, NULL, "https://github.com/acme/shop/issues\n");
+  value(sample, "topicLink", NULL, NULL, NULL, "https://github.com/acme/shop/discussions\n");
+  value(sample, "changeLink", NULL, NULL, NULL, "https://github.com/acme/shop/pulls\n");
+  value(sample, "links", NULL, NULL, NULL, "pair (https://github.com/acme/shop/issues) "
+        "(pair (https://github.com/acme/shop/discussions) (https://github.com/acme/shop/pulls))\n");
+  value(sample, "forkResult", NULL, NULL, NULL, "err wrongRepo\n");
+  value(boundary, "wrongCollection", NULL, NULL, NULL, "err wrongKind\n");
+  value(boundary, "wrongRepository", NULL, NULL, NULL, "err wrongRepo\n");
+  value(boundary, "preserved", NULL, NULL, NULL, "https://github.com/X-y/.GithUB/issues\n");
+  value(boundary, "least", NULL, NULL, NULL, "https://github.com/0/_\n");
+  value(boundary, "overBase", NULL, NULL, NULL, "err tooLong\n");
+  value(boundary, "overCollection", NULL, NULL, NULL, "err tooLong\n");
+  value(boundary, "longest", NULL, NULL, NULL,
+        "https://github.com/abcdefghij1234567890abcdefghij123456789/"
+        "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789/discussions\n");
+  f = fopen("test/links/expect.txt", "r");
+  need(f != NULL, "link refusals");
+  while (fscanf(f, "%95s %63s %d:%d", name, code, &line, &col) == 4) {
+    snprintf(path, sizeof path, "test/links/%s", name);
+    refused(path, code);
+    snprintf(prefix, sizeof prefix, "langc: %s: bad: %d:%d: ", code, line, col);
+    verify(!strncmp(previous, prefix, strlen(prefix)), path, "diagnostic", prefix);
+  }
+  need(feof(f) && !fclose(f) && refusals - n == 38, "all link cases");
+  link_bytes();
+  link_limits();
+  printf("S5 %u commands, %u refusal fixtures, %u failures\n",
+         cases - start, refusals - n, failures - bad);
+}
+
+#include "lookup_cli.h"
+#include "weight_cli.h"
+
 int main(int argc, char **argv) {
+  int finite = argc == 2 && !strcmp(argv[1], "--finite");
+  int only_links = argc == 2 && !strcmp(argv[1], "--links");
+  int only_lookup = argc == 2 && !strcmp(argv[1], "--lookup");
+  int only_weights = argc == 2 && !strcmp(argv[1], "--weights");
   baseline = argc == 2 && !strcmp(argv[1], "--baseline");
-  need(argc == 1 || baseline, "usage");
+  need(argc == 1 || baseline || finite || only_links || only_lookup || only_weights, "usage");
   need(mkdtemp(tmp) != NULL, "test directory");
   snprintf(dst, sizeof dst, "%s/out.json", tmp);
   snprintf(src, sizeof src, "%s/output.lang", tmp);
-  suite("test/safety");
-  suite("test/emit");
-  suite("test/kernel");
-  refused("examples/entries.lang", "EVAL_OVERFLOW");
-  limits();
-  positives();
-  if (!baseline)
-    kit();
+  if (argc == 1 || baseline) {
+    suite("test/safety");
+    suite("test/emit");
+    suite("test/kernel");
+    refused("examples/entries.lang", "EVAL_OVERFLOW");
+    limits();
+    positives();
+    if (!baseline) kit();
+    printf("S2 %u commands, %u refusal fixtures, %u golden examples, %u failures\n",
+           cases, refusals, examples, failures);
+  }
+  if (argc == 1 || finite) structures();
+  if (argc == 1 || only_links) links();
+  if (argc == 1 || only_lookup) lookup_cli();
+  if (argc == 1 || only_weights) weight_cli();
   need(!rmdir(tmp), "test directory removal");
-  printf("S2 %u commands, %u refusal fixtures, %u golden examples, %u failures\n",
-         cases, refusals, examples, failures);
   return failures != 0;
 }

@@ -1,0 +1,5 @@
+def bad : (r : Codebase) -> Path (IssueTable
+  (issuesOf r) 1 0)
+  (tableOf (issuesOf r) 1 0 "PIT1/1/1|https://github.com/a/x/issues|0100010100")
+  (tableOf (issuesOf r) 1 0 "PIT1/1/1|https://github.com/a/x/issues|0100010100") :=
+  fun argument => refl

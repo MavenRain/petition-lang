@@ -1,0 +1,3 @@
+def r : Codebase := codebase "https://github.com/o/r"
+def bad : Prod Codebase
+  (El (fiber 0 1)) := pair r (point (fiber 0 1) 0)

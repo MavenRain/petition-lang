@@ -1,0 +1,4 @@
+def r : Codebase := codebase "https://github.com/o/r"
+def p : Path Codebase r r := refl
+def bad : Issues r := moveLink p 0
+  origin (issuesOf r)

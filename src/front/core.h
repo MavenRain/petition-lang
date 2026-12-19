@@ -198,6 +198,7 @@ typedef struct {
   Plan *planning;
   const char *document;
   size_t document_len;
+  unsigned kernel_work; /* Charged units in this successful kernel pass. */
   int checked;
 } Machine;
 

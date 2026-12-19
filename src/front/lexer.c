@@ -32,6 +32,7 @@ const char *tok_kind_name(TokKind kind) {
     case TOK_EOF: return "end of input";
     case TOK_IDENT: return "a name";
     case TOK_NAT: return "a Nat literal";
+    case TOK_BYTES: return "a quoted byte sequence";
     case TOK_LPAREN: return "'('";
     case TOK_RPAREN: return "')'";
     case TOK_COLON: return "':'";
@@ -138,6 +139,23 @@ static int lex_nat(Lexer *lx) {
   return 1;
 }
 
+/* Count bytes without decoding or copying a link. NUL is data. */
+static int lex_bytes(Lexer *lx) {
+  size_t start = lx->pos;
+  int line = lx->line, col = lx->col;
+  advance(lx, 1);
+  while (lx->pos < lx->len && peek(lx, 0) != '"') advance(lx, 1);
+  if (lx->pos == lx->len) {
+    lx->line = line;
+    lx->col = col;
+    return diag_fail(lx->diag, "LEX_QUOTE", NULL, "%s:%d:%d: missing closing quote",
+                     lx->source, line, col);
+  }
+  advance(lx, 1);
+  push(lx, TOK_BYTES, start, line, col);
+  return 1;
+}
+
 static int lex_symbol(Lexer *lx) {
   size_t start = lx->pos;
   int line = lx->line;
@@ -185,7 +203,8 @@ int lex_source(Arena *arena, const char *source, const char *text, size_t len, T
     skip_trivia(&lx);
     if (lx.pos >= lx.len) break;
     char c = peek(&lx, 0);
-    int ok = is_ident_start(c) ? lex_ident(&lx) : is_digit(c) ? lex_nat(&lx) : lex_symbol(&lx);
+    int ok = is_ident_start(c) ? lex_ident(&lx) : is_digit(c) ? lex_nat(&lx) :
+             c == '"' ? lex_bytes(&lx) : lex_symbol(&lx);
     if (!ok) {
       diag->input_line = lx.line;
       diag->input_col = lx.col;

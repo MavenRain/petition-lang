@@ -25,7 +25,15 @@ static const char *hint(const char *code) {
   if (!strcmp(code, "STORE_COLLISION") || !strcmp(code, "STORE_CORRUPT"))
     return "keep the original file and verify a known good copy";
   if (!strcmp(code, "STORE_SQL")) return "check the file, available space and other readers or writers";
-  if (!strcmp(code, "STORE_TARGET")) return "wait for the weight certificate checker";
+  if (!strcmp(code, "STORE_TARGET")) return "certify this exact issue table before a target request";
+  if (!strncmp(code, "W_", 2)) return "check the exact program, weights and complete certificate";
+  if (!strcmp(code, "K_LINK")) return "check the exact host, name bytes, length and repository";
+  if (!strcmp(code, "K_TABLE") || !strcmp(code, "K_TABLE_INDEX") || !strcmp(code, "K_RECORD"))
+    return "check the indexed issues URL, table bounds and row layout";
+  if (!strcmp(code, "K_TOKEN")) return "check the distinct token map and selected address";
+  if (!strncmp(code, "K_TRACE_", 8) || !strcmp(code, "K_OUTPUT") ||
+      !strcmp(code, "K_STOP") || !strcmp(code, "K_FEEDBACK") || !strcmp(code, "K_PADDING"))
+    return "check the trace against the selected record and halt";
   if (!strcmp(code, "STORE_CONTRACT")) return "keep the subject and satisfy the contract";
   if (!strcmp(code, "STORE_TEST")) return "satisfy the test on the proposed input";
   if (!strcmp(code, "REFUSE_REC")) return "refer to an earlier slot";
@@ -114,19 +122,17 @@ static int action(Store *s, int count, char **args, int edit) {
     return 1;
   }
   if (!strcmp(args[0], "query")) return query_store(s, args[1], args[2]);
-  if (!strcmp(args[0], "target")) {
-    s->focus = name_slot(s, args[1]);
-    s->request = args[1];
-    if (!s->focus) return fault(s, "STORE_NAME", "the binding is absent");
-    return fault(s, "STORE_TARGET", "no current weight certificate can be checked");
-  }
+  if (!strcmp(args[0], "target") || !strcmp(args[0], "certificate") ||
+      !strcmp(args[0], "certify")) return target_command(s, count, args);
   return check_all(s);
 }
 
 static int usage(int count, char **args) {
   if (!count) return 1;
   if (!strcmp(args[0], "add")) return count < 2;
-  if (!strcmp(args[0], "update") || !strcmp(args[0], "target")) return count != 2;
+  if (!strcmp(args[0], "certify")) return count != 2 && count != 4;
+  if (!strcmp(args[0], "update") || !strcmp(args[0], "target") ||
+      !strcmp(args[0], "certificate")) return count != 2;
   if (!strcmp(args[0], "query") || !strcmp(args[0], "rename")) return count != 3;
   return strcmp(args[0], "verify") || count != 1;
 }
@@ -135,7 +141,7 @@ int store_run(sqlite3 *db, int count, char **args, FILE *out, FILE *err) {
   Store s = {0};
   int edit, writer, ok;
   if (usage(count, args)) {
-    fputs("usage: langc --db FILE add|update|rename|query|verify|target [ARGS...]\n", err);
+    fputs("usage: langc --db FILE add|update|rename|query|verify|certify|target|certificate [ARGS...]\n", err);
     return 2;
   }
   if (!sqlite3_get_autocommit(db)) {
@@ -145,7 +151,7 @@ int store_run(sqlite3 *db, int count, char **args, FILE *out, FILE *err) {
   s.db = db;
   arena_init(&s.arena, (size_t)1 << 30);
   edit = !strcmp(args[0], "add") || !strcmp(args[0], "update");
-  writer = edit || !strcmp(args[0], "rename");
+  writer = edit || !strcmp(args[0], "rename") || !strcmp(args[0], "certify");
   ok = execute(&s, "PRAGMA foreign_keys=ON;PRAGMA trusted_schema=OFF") &&
        execute(&s, writer ? "BEGIN IMMEDIATE" : "BEGIN") &&
        action(&s, count, args, edit) && execute(&s, "COMMIT");
@@ -156,6 +162,12 @@ int store_run(sqlite3 *db, int count, char **args, FILE *out, FILE *err) {
     Counts *c = &s.counts;
     fprintf(out, "ok affected=%u types_reused=%u bodies_checked=%u tests=%u contracts=%u proofs=%u slots=%d\n",
             c->affected, c->types_kept, c->bodies_checked, c->tests, c->contracts, c->proofs, s.count);
+  } else if (s.binary) {
+    if (fwrite(s.binary, 1, s.binary_size, out) != s.binary_size || fflush(out)) {
+      fputs("langc: IO: -: cannot write the checked output\n", err);
+      arena_release(&s.arena);
+      return 2;
+    }
   } else if (s.answer) fputs(s.answer, out);
   else fputs("ok\n", out);
   arena_release(&s.arena);
@@ -167,11 +179,12 @@ int store_main(const char *path, int count, char **args) {
   int flags = SQLITE_OPEN_READONLY;
   int status;
   if (usage(count, args)) {
-    fputs("usage: langc --db FILE add|update|rename|query|verify|target [ARGS...]\n", stderr);
+    fputs("usage: langc --db FILE add|update|rename|query|verify|certify|target|certificate [ARGS...]\n", stderr);
     return 2;
   }
   if (!strcmp(args[0], "add")) flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE;
-  if (!strcmp(args[0], "update") || !strcmp(args[0], "rename")) flags = SQLITE_OPEN_READWRITE;
+  if (!strcmp(args[0], "update") || !strcmp(args[0], "rename") ||
+      !strcmp(args[0], "certify")) flags = SQLITE_OPEN_READWRITE;
   if (!*path || !strcmp(path, ":memory:") ||
       sqlite3_open_v2(path, &db, flags, NULL) != SQLITE_OK) {
     fprintf(stderr, "langc: STORE_OPEN: -: cannot open %s\n", path);

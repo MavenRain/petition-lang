@@ -1,0 +1,3 @@
+def bad : (r : Codebase) -> Path Codebase r (codebase "https://github.com/o/r") :=
+  fun r =>
+  refl

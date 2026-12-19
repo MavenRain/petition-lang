@@ -1,0 +1,2 @@
+def bad : Parsed
+  (El (fiber 0 1)) := refl

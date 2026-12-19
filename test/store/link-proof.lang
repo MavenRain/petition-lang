@@ -1,0 +1,1 @@
+def universal : (r : Codebase) -> Path (Parsed Codebase) (parseCodebase (render r)) (err Codebase badRepo) := fun r => refl

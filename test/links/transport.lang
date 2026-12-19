@@ -1,0 +1,5 @@
+def r : Codebase := codebase "https://github.com/o/r"
+def s : Codebase := codebase "https://github.com/o/s"
+def p : Path Codebase r r := refl
+def bad : Pulls r := moveLink p 0 1
+  (pullsOf s)

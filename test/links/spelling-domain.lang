@@ -1,0 +1,3 @@
+def known : Codebase := codebase "https://github.com/a/r"
+def bad : (r : Codebase) ->
+  (a : Spelling known) -> Path Codebase r r := fun r a => refl

@@ -1,0 +1,3 @@
+def r : Codebase := codebase "https://github.com/o/r"
+def bad : Path CollectionTag (tagOf (issuesOf r)) (tagOf (pullsOf r)) :=
+  refl

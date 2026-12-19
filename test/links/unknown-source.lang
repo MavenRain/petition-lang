@@ -1,0 +1,5 @@
+def known : Codebase := codebase "https://github.com/a/r"
+def bad : (r : Codebase) -> Path (Parsed (Issues known))
+  (parseIssues known
+    (render (issuesOf r)))
+  (err (Issues known) wrongRepo) := fun r => refl

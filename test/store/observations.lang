@@ -1,0 +1,10 @@
+def Base : U 0 := fiber 40 2
+def Other : U 0 := fiber 41 2
+def change : Equiv Base Other := iso Base Other 1 0
+def via : Path (U 0) Base Other := ua change
+def deck : View Base := views Base (row 0 0 0 0 1 1 1 1) (row 0 0 1 1 0 0 1 1)
+def shifted : View Other := reindex via 0 1 deck
+def state : CellQ deck := classOf deck 0
+def readState : El Base := rearOf state
+def trip : PathP (fun i => CellQ (reindex via 0 i deck)) state (classOf shifted 1) := line (fun j => reindex via 0 j state)
+def observations : Path (On (CellQ deck) (CellQ deck)) (fun q => turnCell (turnCell q)) (fun q => q) := refl

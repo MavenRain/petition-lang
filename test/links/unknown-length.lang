@@ -1,0 +1,4 @@
+def bad : (r : Codebase) -> Path (Parsed Codebase)
+  (parseCodebase
+    (render (discussionsOf r)))
+  (err Codebase badSuffix) := fun r => refl
