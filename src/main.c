@@ -9,7 +9,9 @@
 #include "kernel/kernel.h"
 #ifdef PETITION_STORE
 #include <fcntl.h>
+#include <stdlib.h>
 #include <unistd.h>
+#include "forward.h"
 #include "gguf.h"
 #include "store/store.h"
 #include "store/target.h"
@@ -32,6 +34,8 @@ typedef enum {
   CMD_TRACE_COMMIT,
   CMD_PROVE_TRACE,
   CMD_VERIFY_TRACE,
+  CMD_PROVE_FORWARD,
+  CMD_VERIFY_FORWARD,
   CMD_GGUF,
   CMD_CHECK_GGUF,
 #endif
@@ -65,6 +69,8 @@ static const struct {
   {"trace-commit", CMD_TRACE_COMMIT},
   {"prove-trace", CMD_PROVE_TRACE},
   {"verify-trace", CMD_VERIFY_TRACE},
+  {"prove-forward", CMD_PROVE_FORWARD},
+  {"verify-forward", CMD_VERIFY_FORWARD},
   {"gguf", CMD_GGUF},
   {"check-gguf", CMD_CHECK_GGUF},
 #endif
@@ -87,6 +93,9 @@ static int usage(FILE *err) {
         "       langc trace-commit PROG TABLE TOKEN\n"
         "       langc prove-trace PROG TABLE TOKEN PTW PTC [-o NEW]\n"
         "       langc verify-trace PROG TABLE COMMITMENT OUTPUTHEX PTW PTC PROOF\n"
+        "       langc prove-forward PROG TABLE TOKEN TARGET [-o NEW]\n"
+        "       langc verify-forward PROG TABLE COMMITMENT OUTPUTHEX TARGET PROOF\n"
+        "       TARGET is PTW PTC or --gguf BASE FILE ID TABLE PTW PTC [...]\n"
         "       langc gguf PROG BASE -o NEW ID TABLE PTW PTC [...]\n"
         "       langc check-gguf PROG BASE FILE ID TABLE PTW PTC [...]\n"
         "       langc --db FILE add|update|rename|query|verify|certify|target|certificate [ARGS...]\n"
@@ -165,6 +174,23 @@ static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
       opt->args = argv+3;
       opt->arg_count = argc-3;
       return 1;
+    case CMD_PROVE_FORWARD:
+    case CMD_VERIFY_FORWARD: {
+      int verify = opt->command == CMD_VERIFY_FORWARD;
+      int start = 5+verify, count;
+      if (!verify && argc >= 9 && !strcmp(argv[argc-2],"-o")) {
+        opt->out_path = argv[argc-1];
+        argc -= 2;
+      }
+      count = argc-start-verify;
+      if (count < 2 || (!strcmp(argv[start],"--gguf") ?
+          count < 7 || count > 3+4*(int)GGUF_ROUTES || (count-3)%4 : count != 2))
+        return diag_fail(diag,"USAGE",NULL,"supply the exact forward statement and target");
+      opt->entry = argv[3];
+      opt->args = argv+4;
+      opt->arg_count = argc-4;
+      return 1;
+    }
     case CMD_WEIGHTS:
     case CMD_CERTIFICATE:
     case CMD_CHECK_WEIGHTS: {
@@ -367,6 +393,86 @@ static int execution_command(const Options *opt, Arena *arena, const DeclList *d
   if (e != SP_OK) return execution_error(opt,m,diag,e);
   return publish(opt->out_path,proof.bytes,sizeof proof.bytes,diag) ? 0 : 2;
 }
+
+static int forward_error(const Options *opt, const Machine *m, Diag *diag, ForwardError e) {
+  int line = 0, col = 0;
+  diag_fail(diag,forward_code(e),opt->entry,"%s",forward_cause(e));
+  kernel_table(m,opt->entry,&line,&col);
+  if (line) diag_at(diag,line,col);
+  return e == FW_MEMORY ? 2 : 1;
+}
+
+static int forward_io(const Options *opt, const Machine *m, const ForwardTarget *target,
+                      ForwardProof *proof, Diag *diag) {
+  ForwardError e;
+  if (opt->command == CMD_PROVE_FORWARD) {
+    unsigned token;
+    if (!decimal_token(opt->args[0],&token)) return forward_error(opt,m,diag,FW_INPUT);
+    e = forward_prove(target,token,proof);
+    if (e != FW_OK) return forward_error(opt,m,diag,e);
+    return publish(opt->out_path,proof->bytes,sizeof proof->bytes,diag) ? 0 : 2;
+  } else {
+    StarkClaim claim = {0};
+    GgufError error;
+    size_t n = strlen(opt->args[1]);
+    const char *path = opt->args[opt->arg_count-1];
+    if (strlen(opt->args[0]) != 2*STARK_DIGEST ||
+        !lookup_hex((const uint8_t *)opt->args[0],2*STARK_DIGEST,claim.input.bytes,STARK_DIGEST))
+      return forward_error(opt,m,diag,FW_INPUT);
+    if (!lookup_hex((const uint8_t *)opt->args[1],n,claim.output.bytes,LOOKUP_BOUND))
+      return forward_error(opt,m,diag,FW_OUTPUT);
+    claim.output.length = (uint8_t)(n/2);
+    if (!gguf_read_pair(path,proof->bytes,sizeof proof->bytes,&error)) {
+      if (!strcmp(error.code,"W_SIZE")) return forward_error(opt,m,diag,FW_SIZE);
+      diag_fail(diag,"IO",opt->entry,"cannot read the forward proof");
+      return 2;
+    }
+    e = forward_verify(target,&claim,proof->bytes,sizeof proof->bytes);
+    if (e != FW_OK) return forward_error(opt,m,diag,e);
+    return write_output(NULL,"ok\n",3,diag) ? 0 : 2;
+  }
+}
+
+static int forward_command(const Options *opt, Arena *arena, const DeclList *ds,
+                           const Machine *m, Diag *diag) {
+  int checking = opt->command == CMD_VERIFY_FORWARD;
+  int count = opt->arg_count-1-2*checking, status;
+  char **files = opt->args+1+checking;
+  GgufInput base = {0}, image = {0};
+  GgufRequest req;
+  ForwardTarget target;
+  ForwardProof *proof;
+  if (count == 2) {
+    if (!gguf_regular(files[0]) || !gguf_regular(files[1])) {
+      diag_fail(diag,"IO",opt->entry,"use regular weight and certificate files");
+      return 2;
+    }
+    target.kind = FORWARD_PACKED;
+    status = source_stark(arena,ds,m,opt->entry,files,&target.as.packed,diag);
+    if (status) return status;
+  } else {
+    ForwardRoute *r = &target.as.gguf;
+    GgufError error;
+    target.kind = FORWARD_GGUF;
+    status = source_routes(arena,ds,m,opt->entry,count-3,files+3,&req,&r->id,diag);
+    if (status) return status;
+    if (!gguf_read_images(files[1],files[2],&base,&image,&error)) {
+      diag_fail(diag,error.code,opt->entry,"read the complete base and candidate");
+      return !strcmp(error.code,"G_SIZE") ? 1 : 2;
+    }
+    r->request = &req;
+    r->base.data = base.data;
+    r->base.size = base.size;
+    r->file.data = image.data;
+    r->file.size = image.size;
+  }
+  proof = malloc(sizeof *proof);
+  status = proof ? forward_io(opt,m,&target,proof,diag) : forward_error(opt,m,diag,FW_MEMORY);
+  free(proof);
+  free(base.data);
+  free(image.data);
+  return status;
+}
 #endif
 
 static int run(const Options *opt, Arena *arena, Diag *diag) {
@@ -374,7 +480,8 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
   size_t len = 0;
 #ifdef PETITION_STORE
   if ((opt->command == CMD_TRACE_COMMIT || opt->command == CMD_PROVE_TRACE ||
-       opt->command == CMD_VERIFY_TRACE) && !gguf_regular(opt->prog_path)) {
+       opt->command == CMD_VERIFY_TRACE || opt->command == CMD_PROVE_FORWARD ||
+       opt->command == CMD_VERIFY_FORWARD) && !gguf_regular(opt->prog_path)) {
     diag_fail(diag,"IO",NULL,"use a regular source file");
     return 2;
   }
@@ -426,6 +533,9 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
     case CMD_PROVE_TRACE:
     case CMD_VERIFY_TRACE:
       return execution_command(opt,arena,&decls,&machine,diag);
+    case CMD_PROVE_FORWARD:
+    case CMD_VERIFY_FORWARD:
+      return forward_command(opt,arena,&decls,&machine,diag);
     case CMD_GGUF:
     case CMD_CHECK_GGUF: {
       int status = source_gguf(arena,&decls,&machine,opt->command == CMD_GGUF,

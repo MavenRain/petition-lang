@@ -1,13 +1,27 @@
 # petition-lang status
 
+S12 adds the [integer forward proof](FORWARD.md) and
+[S12 checks](VALIDATION.md#s12-checks). PTF1 covers one
+public input to one profile 1 block. It includes a separate
+statement for an inserted block at its exact route and slot.
+
 S11 adds [local discovery drafts](../discovery/llms.txt) and
 [one price test](SERVICE.md). In the [sample](VALIDATION.md#s11-local-v1),
 three of 13 requests completed with simulated payment. See the
 [S11 checks](VALIDATION.md#s11-checks). The [specification](../SPEC.md)
 retains the four fixed choices, 13 rulings and eight confirmed
-readings. The [plan](PLAN.md) leaves the integer proof for S12.
+readings. The [plan](PLAN.md#8-execution-proofs) gives the
+boundary for other architectures.
 
 ## What works
+
+- The [forward verifier](../src/forward_verify.c) checks all
+  integer rows, the field equations, quotient, nine ordered
+  commitments and six FRI folds. It links without either prover.
+  The [integer comparison](../test/forward_integer.h) visits
+  all hidden units. The [proof comparison](../test/forward_oracle.h)
+  uses direct interpolation. The tests cover every byte as
+  feedback, empty output and stop on prediction 64.
 
 - The local HTTP command reads stdin and writes stdout. It has
   one route, `POST /v1/check`. A 402 response gives the provisional
@@ -153,8 +167,14 @@ generic loader support follows. No inference or deployment ran.
 Keep fetching external and defer individual items. A PTS1 proof
 has 28,168 bytes. It discloses the token and execution. There are
 no private columns or secret masks. This result covers only the
-specified public machine relation. Keep the integer forward-pass
-proof for S12. No endpoint is deployed. Live requests and paid
+specified public machine relation. The 1,399,240-byte PTF1
+proof discloses the token, output and integer intermediates.
+It covers hard SiLU, integer RMS and causal hard attention.
+It gives no result for softmax, smooth SiLU, other precision
+or execution across blocks. Private inputs, masking and the
+192-bit security target remain open.
+
+No endpoint is deployed. Live requests and paid
 uses remain unmeasured. Do not infer demand or revenue from
 the local tests. Measure live use before expanding the service.
 

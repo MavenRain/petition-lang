@@ -1,0 +1,5 @@
+def r : Codebase := codebase "https://github.com/a/x"
+def c : Issues r := issuesOf r
+def t : IssueTable c 1 0 := tableOf c 1 0 "PIT1/1/1|https://github.com/a/x/issues|0100ffff00"
+def route : GgufBlock t 1 := storeBlock (romOf t) 1
+def bad : GgufBlock t 255 := route

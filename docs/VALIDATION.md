@@ -1,5 +1,78 @@
 # Validation
 
+## S12 checks
+
+Run `make check-forward` for the [integer proof](FORWARD.md).
+The full gate also runs the C tests and the command tests.
+Use the [four forced commands](#s10-checks-2026-12-19-utc).
+Each row gives one local `/usr/bin/time -l` result for
+`make -B check` on 2026-12-19 to 2026-12-20 UTC. Other work
+ran on this host. Use the times only for planning.
+
+| Build | Exit | Seconds elapsed | Maximum resident bytes |
+|---|---:|---:|---:|
+| TinyCC | 0 | 785.02 | 140,492,800 |
+| Clang | 0 | 578.24 | 50,806,784 |
+| Strict ASan and UBSan | 0 | 910.78 | 300,498,944 |
+| Default | 0 | 397.24 | 126,910,464 |
+
+Each build passed 1,312,664 [forward checks](../test/forward.c).
+These include 10 proofs, 173 refusals and three complete proof
+reconstructions. The [command test](../test/forward_cli.h) ran
+52 commands with no failures. The [separate reader](../test/forward_reader.c)
+accepted the example and refused a changed RMS divisor. It links
+without either prover, the PTF1 witness generator, the weight
+compiler or the GGUF writer. It uses the S7 reader to check
+the certificate.
+
+The [integer reference](../test/forward_integer.h) reads the
+coefficients at fixed offsets. It uses all 64 lanes. It finds
+the nearest integer by search and resolves ties to even. It
+computed 334 predictions and visited 214,811 hidden units.
+It compared every live row with its own calculation. It also
+compared each symbol and stop with S7, the S6 machine and the
+record scan. The tests include immediate stop, all 256 feedback
+bytes, token 65535 and a full 32 by 64 table. The last case
+stops on prediction 64.
+
+The [proof reference](../test/forward_oracle.h) uses direct
+Lagrange sums and the S9 test permutation. It shares the field
+arithmetic. It checks the quadratic part of the composition
+separately. The linear part is zero on the whole domain for a
+valid trace. The three byte comparisons cover a packed proof,
+an empty output and a four-route insertion. Refusals include
+changed rows, an excessive degree, a wrong quotient, a wrong
+pair and a nonconstant last word. The test rebuilt commitments
+for these cases. It also changed one byte per tensor in the
+packed and dense layouts and updated the corresponding digests.
+
+Each build gave the same [token 513 proof](FORWARD.md#example-for-token-513).
+The focused and full strict builds had different executable
+hashes. The cause remains open. Their example proofs matched
+byte for byte.
+Both the saved PTS1 machine proof and the new PTF1 proof passed
+their own checks. Each verifier refused the other format. The
+S9 tests still reported 98 proofs, 438 refusals and eight
+reconstructions. The local service sample had 13 requests
+and three simulated completions. The inventory, indexed image,
+five overflow refusals and S10 reports matched the S11 checks.
+
+| Guest | Parsed | Typed | Laws discharged | Result |
+|---|---:|---:|---:|---|
+| [Indexed execution](../test/forward/laws.lang) | 11 | 11 | 2 | Accepted |
+| [Last prediction](../test/forward/last.lang) | 7 | 7 | 1 | Accepted |
+| [Wrong route ID](../test/forward/wrong-slot.lang) | 5 | 4 | 0 | K_TYPE at 5:30 |
+| [Wrong byte](../test/forward/wrong-output.lang) | 6 | 5 | 0 | K_ENDPOINT at 6:85 |
+
+The strict and default builds used the constructed S8 four-route
+image and [its source](../test/gguf/laws.lang). All four selected
+proofs passed. The hashes for each route matched across builds.
+Switching equal-key slots in either direction, using the one-route
+image or checking any routed proof as a standalone proof gave
+exit 1, empty stdout and `FW_HEADER`. The real base and
+`exact4mix.gguf` remain open. PTF1 has only public inputs and
+openings. No private-input or concrete security claim follows.
+
 ## S11 checks
 
 Run `make check-service` for the local [service](SERVICE.md),

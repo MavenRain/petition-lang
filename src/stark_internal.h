@@ -54,6 +54,8 @@ void sp_extend(Fp *v, const SpDomain *d, unsigned known);
 int sp_degree(const Fp *v, const SpDomain *d, unsigned limit);
 void sp_hash(StarkDigest *out, unsigned purpose, const void *a, size_t na,
              const void *b, size_t nb);
+void sp_leaf(StarkDigest *out, unsigned id, unsigned i, const uint8_t *p, size_t n);
+void sp_reduce_tree(StarkDigest *out, unsigned id, StarkDigest *v, unsigned n);
 void sp_trace_root(StarkDigest *out, const SpTrace *trace);
 void sp_pair_root(StarkDigest *out, unsigned id, const Fq *v, unsigned n);
 int sp_challenge(Fq *out, const SpStatement *s, const StarkDigest *roots, unsigned used);

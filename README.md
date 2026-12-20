@@ -7,7 +7,13 @@ For a codebase `r`, `issuesOf r` returns a value of type `Issues r`.
 gives `err wrongRepo`. All checks use local bytes. A link gives no
 evidence of existence, access or service state.
 
-**S11** adds a [local price test](docs/SERVICE.md) and
+**S12** adds a [public integer forward proof](docs/FORWARD.md).
+It covers the added profile 1 block from the first address
+embedding through the final stop. Check a standalone pair or
+select one route from a complete GGUF request. The proof opens
+the token, arithmetic and output.
+
+S11 adds a [local price test](docs/SERVICE.md) and
 [discovery drafts](discovery/llms.txt). The fixture quotes USD 0.05
 in HTTP 402. It uses simulated payments only. The file commands
 and editor tools remain free.
@@ -38,8 +44,7 @@ It retains the [finite proof kernel](docs/KERNEL.md) and
 [checks before execution](docs/SAFETY.md) for the TinyCC inventory kit.
 The two profiles are separate. The compiler refuses the original
 overflow examples. [GGUF insertion](docs/GGUF.md) has passed on
-local fixtures. The real base and integer forward-pass proof remain
-open. See the [specification](SPEC.md)
+local fixtures. The real base remains open. See the [specification](SPEC.md)
 and [host probes](probe/CAPABILITY.md).
 
 ## When to use petition-lang
@@ -62,6 +67,7 @@ and [host probes](probe/CAPABILITY.md).
 | Check a local lookup trace | Run the [lookup example](examples/lookup.lang) below. |
 | Compile a table and check its certificate | Use the [standalone commands](#check-standalone-weights). |
 | Prove and verify a machine trace | Use the [proof commands](docs/STARK.md#commands) with a checked pair. |
+| Prove the integer layer at one address | Run `make check-forward`. See the [PTF1 commands](docs/FORWARD.md#commands) for packed and inserted weights. |
 
 ## Try the sample
 

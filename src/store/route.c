@@ -205,6 +205,32 @@ int route_command(Store *s, int count, char **args) {
   return check_all(s) && prepare_routes(s,&s->checked_kernel,op,count-1,args+1);
 }
 
+/* Find the named source slot within the explicit insertion request.
+   Leave both images and the complete route check to the proof API. */
+int source_routes(Arena *arena, const DeclList *ds, const Machine *m, const char *name,
+                  int count, char **args, GgufRequest *request, unsigned *id, Diag *diag) {
+  Store s = {0};
+  unsigned i;
+  int ok;
+  s.arena = *arena;
+  *id = 0;
+  memset(request,0,sizeof *request);
+  ok = source_entries(&s,ds) && resolve(&s,m,request,count,args);
+  if (ok) {
+    for (i = 0; i < request->count; i++)
+      if (!strcmp(name,args[4*i+1])) *id = request->entries[i].id;
+    if (!*id) ok = fault(&s,"G_ROUTE","select one table from the complete request");
+  }
+  for (i = 0; ok && i < request->count; i++) {
+    s.focus = (int)request->entries[i].slot;
+    ok = external_pair(&s,request->entries+i,args+4*i+2);
+  }
+  *arena = s.arena;
+  if (ok) return 0;
+  *diag = s.diag;
+  return !strcmp(diag->code,"G_IO") || !strcmp(diag->code,"OOM") ? 2 : 1;
+}
+
 int source_gguf(Arena *arena, const DeclList *ds, const Machine *m, int write,
                 int count, char **args, Diag *diag) {
   Store s = {0};

@@ -91,13 +91,21 @@ static int unchanged(const char *path, const GgufInput *original, GgufError *err
   return same || gguf_fail(error,"G_CHANGED",0,0);
 }
 
+int gguf_read_images(const char *path, const char *file, GgufInput *base,
+                     GgufInput *candidate, GgufError *error) {
+  if (!load(path,GGUF_BASE_LIMIT,0,base,error)) return 0;
+  if (load(file,GGUF_FILE_LIMIT,0,candidate,error)) return 1;
+  free(base->data);
+  base->data = NULL;
+  return 0;
+}
+
 int gguf_check_file(const char *path, const char *file,
                     const GgufRequest *req, GgufError *error) {
   GgufInput base, candidate;
   int ok;
-  if (!load(path,GGUF_BASE_LIMIT,0,&base,error)) return 0;
-  ok = load(file,GGUF_FILE_LIMIT,0,&candidate,error) &&
-       gguf_verify(contents(&base),contents(&candidate),req,error) &&
+  if (!gguf_read_images(path,file,&base,&candidate,error)) return 0;
+  ok = gguf_verify(contents(&base),contents(&candidate),req,error) &&
        unchanged(path,&base,error);
   free(candidate.data);
   free(base.data);

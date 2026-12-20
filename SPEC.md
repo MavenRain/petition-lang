@@ -588,6 +588,33 @@ includes the token and trace. Keep the 192-bit target. No claim
 about a private input, concrete quantum security or an integer
 forward pass follows from this profile.
 
+### S12 public integer forward pass
+
+Use [PTF version 1](docs/FORWARD.md) for one execution of
+profile 1. Check the same program, complete table, ordered map,
+PTW, PTC, input commitment and claimed output. In the inserted
+case check the whole GGUF request and both images. Bind the
+selected ID and slot. A standalone pair gives no insertion claim.
+Resolve all indices outside the proof. Never use the proof or
+certificate to select a coefficient or prediction.
+
+Require each [integer row](docs/FORWARD.md#opened-integer-rows).
+Check both embeddings, all three RMS operations, projections,
+causal hard attention, both residuals, the gate, hard SiLU, up
+and down values, all 257 logits and the unique winning symbol.
+Use the signed widths, masks, accumulation order and rounding
+of the S7 profile. Use the checked zero lanes and repeated gate
+rows to recover every omitted coordinate. Softmax is absent
+in this profile. Other activations need separate rules.
+
+Require the exact initial address and each feedback byte.
+Check the position, context use, output and unique final stop.
+Require zero words at every later PTF slot. Check all 635 trace
+columns at 64 slots, the [equations](docs/FORWARD.md#equations),
+degrees, quotient, nine commitments and all six FRI folds.
+The proof has 1,399,240 bytes. Keep PTS1 separate. Both formats
+disclose the input. PTF1 also opens the intermediate values.
+
 ## 8. Host, store and updates
 
 TinyCC is the host. [PIN](PIN) lists the tested tool versions. See the
@@ -752,10 +779,11 @@ The confirmed readings have the following effects.
   The evidence covers independent local test bases. A complete
   directory, storage specification and read permission are still
   needed to check the selected real base.
-- O5. The full-opening profile checks the public execution.
-  Keep the 192-bit target for the broader analysis. Private
-  inputs, masking for private columns and a security proof for
-  the concrete system remain open. Keep S12 separate.
+- O5. PTS1 checks a public machine run. PTF1 checks a public
+  integer forward pass for one profile 1 block. Keep the
+  192-bit target for the broader analysis. Private inputs,
+  masking and a security proof for the concrete system remain
+  open. The full-opening results do not cover sampled checks.
 - O6. The [S11 fixture](docs/SERVICE.md) selects a test provider
   and a provisional price. Q10 defers hosting. The real provider,
   final price and live use counts remain open. Measure use before
@@ -777,7 +805,7 @@ The confirmed readings have the following effects.
 | S9 | Machine STARK with FRI and TinyCC verifier |
 | S10 | Agent tools, examples and a measured token comparison |
 | S11 | Discovery, funding information, one priced endpoint and use counts |
-| S12 | Proof of the integer forward pass |
+| S12 | [Integer forward STARK with FRI](docs/FORWARD.md) and [public checks](docs/VALIDATION.md#s12-checks) |
 
 S1 completed on 2026-12-18 UTC. The [host probes](probe/CAPABILITY.md)
 and [kit gate](docs/VALIDATION.md) passed. The selected standalone

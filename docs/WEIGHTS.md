@@ -20,7 +20,7 @@ supply no coefficients or proof. Generate all weights from scratch.
 ## Input and identity
 
 Use the checked [version 2 record](STORE.md#identity-version-2)
-under rules 5. The program key is SHA-256 of the resolved entry
+under rules 6. The program key is SHA-256 of the resolved entry
 record. It includes the profile, type, body and keys of references.
 Follow those references transitively. Compare the stored records
 on reuse. A name is only a lookup key. Two equal entries have the
@@ -227,7 +227,7 @@ wrong arithmetic or an absent or ambiguous route.
 | Offset | Required contents |
 |---:|---|
 | 0 | Four bytes `50 54 57 01` for weights (PTW) or `50 54 43 01` for the certificate (PTC) |
-| 4 | Record 2, rules 5, machine 1, decoding 1 |
+| 4 | Record 2, rules 6, machine 1, decoding 1 |
 | 8 | Arithmetic profile 1, one route, route ID 1, one block |
 | 12 | N, B, one input, P context slots |
 | 16 | P predictions, 13 tensors, stop 256 (two bytes) |
@@ -432,4 +432,5 @@ compiler and host I/O. The evidence covers these bounded local
 checks. It gives no authentication, general soundness, security,
 model execution or deployment result. The [GGUF checks](GGUF.md)
 and [machine proof](STARK.md) both recheck the target pair.
-Keep the integer forward-pass proof for S12.
+The [integer forward proof](FORWARD.md) opens the layer values
+and checks their field equations for one input through stop.

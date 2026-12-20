@@ -62,7 +62,8 @@ static void absorb(Sponge *s, const uint8_t *p, size_t n) {
 }
 
 /* Only checked, bounded inputs reach this internal function.
-   Each part has at most ROM_WEIGHT_LIMIT bytes. */
+   PTS1 parts fit ROM_WEIGHT_LIMIT. PTF1 also binds GGUF images
+   up to GGUF_FILE_LIMIT. Each length fits the four-byte frame. */
 static void part(Sponge *s, const void *p, size_t n) {
   uint8_t size[4];
   unsigned i;

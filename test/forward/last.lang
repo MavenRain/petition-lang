@@ -1,0 +1,7 @@
+def repo : Codebase := codebase "https://github.com/a/x"
+def group : Issues repo := issuesOf repo
+def table : IssueTable group 1 63 := tableOf group 1 63 "PIT1/1/1|https://github.com/a/x/issues|013fffff3f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3dfe"
+def who : Address table := address table 65535
+def block : GgufBlock table 1 := storeBlock (romOf table) 1
+def passTrace : Trace who := romTrace (loadBlock block) who
+def lastLaw : Path (Prod (Trace who) (Prod (Octet who) (Prod (Position who) (Prod (Stop who) (State who))))) (pair passTrace (pair (byteOf (first (stepAt passTrace (position who 62)))) (pair (COUNT (second (stepAt passTrace (position who 62)))) (pair (stopOf (first (stepAt passTrace (position who 63)))) (second (stepAt passTrace (position who 63))))))) (pair (runTrace who) (pair (octet who 254) (pair (position who 63) (pair (stopAt who) (halted who))))) := refl

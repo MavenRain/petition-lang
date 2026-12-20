@@ -3,7 +3,7 @@
 #include "stark_internal.h"
 #include <string.h>
 
-static void leaf(StarkDigest *out, unsigned id, unsigned i, const uint8_t *p, size_t n) {
+void sp_leaf(StarkDigest *out, unsigned id, unsigned i, const uint8_t *p, size_t n) {
   uint8_t key[3];
   key[0] = (uint8_t)id;
   key[1] = (uint8_t)(i>>8);
@@ -11,7 +11,7 @@ static void leaf(StarkDigest *out, unsigned id, unsigned i, const uint8_t *p, si
   sp_hash(out,SP_LEAF,key,sizeof key,p,n);
 }
 
-static void reduce_tree(StarkDigest *out, unsigned id, StarkDigest *v, unsigned n) {
+void sp_reduce_tree(StarkDigest *out, unsigned id, StarkDigest *v, unsigned n) {
   uint8_t key[4] = {0}, children[2*STARK_DIGEST];
   unsigned i;
   key[0] = (uint8_t)id;
@@ -35,9 +35,9 @@ void sp_trace_root(StarkDigest *out, const SpTrace *trace) {
   unsigned i, j;
   for (i = 0; i < SP_DOMAIN; i++) {
     for (j = 0; j < SP_COLS; j++) fp_write(row+32*j,trace->col[j][i]);
-    leaf(&v[i],0,i,row,sizeof row);
+    sp_leaf(&v[i],0,i,row,sizeof row);
   }
-  reduce_tree(out,0,v,SP_DOMAIN);
+  sp_reduce_tree(out,0,v,SP_DOMAIN);
 }
 
 void sp_pair_root(StarkDigest *out, unsigned id, const Fq *values, unsigned n) {
@@ -46,9 +46,9 @@ void sp_pair_root(StarkDigest *out, unsigned id, const Fq *values, unsigned n) {
   unsigned i;
   for (i = 0; i < n; i++) {
     fq_write(pair,values[i]);
-    leaf(&v[i],id,i,pair,sizeof pair);
+    sp_leaf(&v[i],id,i,pair,sizeof pair);
   }
-  reduce_tree(out,id,v,n);
+  sp_reduce_tree(out,id,v,n);
 }
 
 /* Each coordinate has a separate counter. Keep exactly 252 bits.

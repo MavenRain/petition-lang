@@ -7,7 +7,9 @@ lets the verifier check every equation for this small machine.
 
 A proof covers one SELECT, each COUNT and EMIT, and the final
 stop. The compiler checks the weights and certificate separately.
-No model runs. Keep the integer forward pass for S12.
+No model runs. Use [PTF1](FORWARD.md) for a separate proof of
+the integer forward pass. The PTS1 equations below cover the
+machine only.
 
 **The input is recoverable.** The table, target, commitment and
 output are public. The verifier can try at most 32 addresses.

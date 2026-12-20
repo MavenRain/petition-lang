@@ -13,7 +13,7 @@
 extern char **environ;
 #define CLI "build/langc"
 #define MAX_N "18446744073709551615"
-#define CAP (1024 * 1024 + 1)
+#define CAP (1399240 + 2) /* PTF1, one excess byte and a terminator. */
 static char out[CAP], err[CAP], buf[CAP], previous[4096];
 static char tmp[] = "build/s2-XXXXXX", dst[128], src[128];
 static const char sentinel[] = "existing destination\n\0tail";
@@ -54,6 +54,7 @@ static int run(char *const args[]) {
   output_size = n;
   need((!strcmp(args[1], "trace") || !strcmp(args[1], "weights") ||
         !strcmp(args[1], "certificate") || !strcmp(args[1], "prove-trace") ||
+        !strcmp(args[1], "prove-forward") ||
         n == strlen(out)) && m == strlen(err), "unexpected NUL");
   cases++;
   return WEXITSTATUS(status);
@@ -471,6 +472,7 @@ static void links(void) {
 #include "weight_cli.h"
 #include "gguf_cli.h"
 #include "stark_cli.h"
+#include "forward_cli.h"
 
 int main(int argc, char **argv) {
   int finite = argc == 2 && !strcmp(argv[1], "--finite");
@@ -479,8 +481,10 @@ int main(int argc, char **argv) {
   int only_weights = argc == 2 && !strcmp(argv[1], "--weights");
   int only_gguf = argc == 2 && !strcmp(argv[1], "--gguf");
   int only_stark = argc == 2 && !strcmp(argv[1], "--stark");
+  int only_forward = argc == 2 && !strcmp(argv[1], "--forward");
   baseline = argc == 2 && !strcmp(argv[1], "--baseline");
-  need(argc == 1 || baseline || finite || only_links || only_lookup || only_weights || only_gguf || only_stark, "usage");
+  need(argc == 1 || baseline || finite || only_links || only_lookup ||
+       only_weights || only_gguf || only_stark || only_forward, "usage");
   need(mkdtemp(tmp) != NULL, "test directory");
   snprintf(dst, sizeof dst, "%s/out.json", tmp);
   snprintf(src, sizeof src, "%s/output.lang", tmp);
@@ -501,6 +505,7 @@ int main(int argc, char **argv) {
   if (argc == 1 || only_weights) weight_cli();
   if (argc == 1 || only_gguf) gguf_cli();
   if (argc == 1 || only_stark) stark_cli();
+  if (argc == 1 || only_forward) forward_cli();
   need(!rmdir(tmp), "test directory removal");
   return failures != 0;
 }

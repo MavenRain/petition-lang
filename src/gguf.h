@@ -69,5 +69,9 @@ int gguf_check_file(const char *input, const char *file,
 int gguf_bind_file(const char *input, const GgufRequest *request,
                    GgufBinding out[GGUF_ROUTES], GgufError *error);
 int gguf_read_pair(const char *path, uint8_t *data, size_t size, GgufError *error);
+/* Retain both bounded read-only snapshots for a forward statement.
+   On success the caller frees each data buffer after verification. */
+int gguf_read_images(const char *path, const char *file, GgufInput *base,
+                     GgufInput *candidate, GgufError *error);
 int gguf_regular(const char *path);
 #endif

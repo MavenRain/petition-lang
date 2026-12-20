@@ -94,3 +94,5 @@ build/langc eval examples/lookup.lang binaryOutput
 Expect 13 typed definitions, four laws and `output 00ff stop`.
 See [the trace format](docs/LOOKUP.md). Use public data for a
 [PTS1 proof](docs/STARK.md). It discloses the input token.
+Use the [PTF1 commands](docs/FORWARD.md#commands) for the
+integer calculation. PTF1 also discloses the intermediate values.

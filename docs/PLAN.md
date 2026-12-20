@@ -124,8 +124,12 @@ Bind the program, machine, input commitment and output to a bounded
 trace. Check the initial state, each transition and stop. Specify private
 columns, masking, field, hash and a soundness budget before making any
 security claim. S7 checks the link between machine and weights under
-explicit rounding rules. S9 proves the run. S12 needs integer models for
-SiLU, RMSNorm and softmax to prove the forward pass.
+explicit rounding rules. S9 proves the machine run. The general
+forward goal needs integer rules for SiLU, RMSNorm and softmax
+where used. [S12](FORWARD.md) checks the actual profile 1 block.
+It uses hard SiLU, integer RMS normalization and causal hard
+attention. This block has no softmax. A softmax profile still
+needs its own arithmetic, bounds, proof and version.
 
 ## 9. Agent adoption, discovery and funding
 
@@ -153,7 +157,7 @@ real provider, final pricing and live measurement open.
 | S9 | Machine trace STARK with FRI and TinyCC verifier |
 | S10 | langc fmt, langc check --json, SKILL.md, langc mcp, README table and token comparison |
 | S11 | Discovery, funding files, one paid endpoint and use measurement |
-| S12 | Integer forward-pass STARK |
+| S12 | [Integer forward-pass STARK with FRI](FORWARD.md) for profile 1 |
 
 ## 11. Risks
 

@@ -17,11 +17,14 @@ LOADER = src/gguf_layout.c src/gguf_reader.c
 GGUF = $(LOADER) src/gguf_writer.c src/gguf_file.c
 GGUF_TEST = test/gguf_fixture.h test/gguf_oracle.h
 STARK_MATH = src/stark_field.c src/stark_hash.c
-STARK_VERIFY = $(STARK_MATH) src/stark_fft.c src/stark_transcript.c src/stark_claim.c src/stark_air.c src/stark_verify.c
+STARK_COMMON = $(STARK_MATH) src/stark_fft.c src/stark_transcript.c src/stark_claim.c
+STARK_VERIFY = $(STARK_COMMON) src/stark_air.c src/stark_verify.c
 STARK = $(STARK_VERIFY) src/stark_prove.c
+FORWARD_VERIFY = src/forward_claim.c src/forward_air.c src/forward_transcript.c src/forward_verify.c
+FORWARD = $(FORWARD_VERIFY) src/forward_witness.c src/forward_prove.c
 KERNEL += src/kernel/machine.c $(LOOKUP) $(ROM)
 STORE = src/store/store.c src/store/program.c src/store/codec.c src/store/db.c src/store/query.c
-STORE += src/store/target.c src/store/route.c $(GGUF) $(STARK)
+STORE += src/store/target.c src/store/route.c $(GGUF) $(STARK) $(FORWARD)
 LIB = $(FRONT) $(KERNEL) $(TARGET) $(STORE)
 TOOLS = src/tools/buffer.c src/tools/check.c src/tools/format.c src/tools/wire.c src/tools/mcp.c
 TOOLS += src/tools/http.c src/tools/service.c
@@ -29,6 +32,7 @@ SRC = src/main.c $(TOOLS) $(LIB)
 HEADERS = $(wildcard src/*.h src/front/*.h src/kernel/*.h src/store/*.h src/tools/*.h)
 
 .PHONY: build check check-clang check-store check-finite check-links check-lookup check-weights check-gguf check-stark-math check-stark clean check-tools check-service
+.PHONY: check-forward
 
 build: build/langc
 
@@ -43,6 +47,7 @@ build/langc: $(SRC) $(HEADERS) build/domain.c
 	$(HOST) $(CFLAGS) -DPETITION_STORE -o build/langc $(SRC) build/domain.c -lsqlite3
 
 check-clang: build/domain.c
+	$(CC) $(CLANG_FLAGS) test/forward.c test/forward_reader.c
 	$(CC) $(CLANG_FLAGS) -DPETITION_STORE $(SRC) gen/embed.c build/domain.c test/s2.c test/contract.c test/s3.c test/transactions.c test/links.c test/lookup.c test/weights.c test/gguf.c test/gguf_base.c test/stark_math.c test/stark.c test/stark_reader.c test/stark_sampler.c test/tools.c
 
 build/tools-test: test/tools.c test/mcp_cli.h test/service_cli.h test/discovery.h build/langc
@@ -54,7 +59,7 @@ check-tools: check-clang build/tools-test
 check-service: check-clang build/tools-test
 	build/tools-test --service
 
-build/s2-test: test/s2.c test/lookup_cli.h test/weight_cli.h test/weight_reader.h test/gguf_cli.h $(GGUF_TEST) build/langc test/stark_cli.h build/stark-reader
+build/s2-test: test/s2.c test/lookup_cli.h test/weight_cli.h test/weight_reader.h test/gguf_cli.h $(GGUF_TEST) build/langc test/stark_cli.h build/stark-reader test/forward_cli.h build/forward-reader
 	$(HOST) $(CFLAGS) -o $@ test/s2.c src/kernel/url.c $(LOOKUP) $(READER) src/gguf_unpack.c $(LOADER)
 
 build/contract: test/contract.c $(FRONT) $(KERNEL) $(TARGET) $(HEADERS) build/domain.c
@@ -131,7 +136,17 @@ check-stark: check-clang check-stark-math build/stark-test build/s2-test
 	build/stark-test
 	build/s2-test --stark
 
-check: build/langc check-clang build/s2-test build/contract check-store build/links-test build/lookup-test build/weights-test build/gguf-test build/stark-math build/stark-test build/stark-sampler check-tools check-service
+build/forward-test: test/forward.c test/forward_integer.h test/forward_oracle.h test/stark_hash_oracle.h $(GGUF_TEST) src/kernel/url.c $(LOOKUP) $(ROM) $(GGUF) $(STARK) $(FORWARD) $(HEADERS)
+	$(HOST) $(CFLAGS) -o $@ test/forward.c src/kernel/url.c $(LOOKUP) $(ROM) $(GGUF) $(STARK) $(FORWARD)
+
+build/forward-reader: test/forward_reader.c test/weight_reader.h src/kernel/url.c $(LOOKUP) $(READER) src/gguf_unpack.c $(LOADER) $(STARK_COMMON) $(FORWARD_VERIFY) $(HEADERS)
+	$(HOST) $(CFLAGS) -o $@ test/forward_reader.c src/kernel/url.c $(LOOKUP) $(READER) src/gguf_unpack.c $(LOADER) $(STARK_COMMON) $(FORWARD_VERIFY)
+
+check-forward: check-clang build/forward-test build/s2-test
+	build/forward-test
+	build/s2-test --forward
+
+check: build/langc check-clang build/s2-test build/contract check-store build/links-test build/lookup-test build/weights-test build/gguf-test build/stark-math build/stark-test build/stark-sampler build/forward-test check-tools check-service
 	sh test/gate.sh
 	TCC="$(HOST)" node test/regressions.js
 	node test/printer-regressions.js
@@ -142,6 +157,7 @@ check: build/langc check-clang build/s2-test build/contract check-store build/li
 	build/stark-math
 	build/stark-sampler
 	build/stark-test
+	build/forward-test
 	build/s2-test
 	build/contract
 

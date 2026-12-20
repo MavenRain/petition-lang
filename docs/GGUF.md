@@ -202,6 +202,9 @@ relation on a reopened file F.
 
 The resulting relation is exact for this reader and these inputs.
 Do not infer a check of any real base from a constructed fixture.
+The [inserted PTF1 statement](FORWARD.md#public-statement)
+checks this entire relation and the integer forward pass of
+one selected block. It binds both images, the route and slot.
 
 ## Indexed block
 
