@@ -1,9 +1,83 @@
 # Validation
 
+## PTZ3 checks
+
+Run `make check-zk` at the repository root. The main
+`make check` gate includes the same private tests. These are
+local correctness and arithmetic checks. Read the
+[security argument and limits](POST-QUANTUM.md) separately.
+
+| Check | Result on 2026-12-20 UTC |
+|---|---|
+| [Field, degree and FRI](../test/zk_math.c) | 37,035 checks, including each coefficient from K through 2K-1 and a fold-canceling degree K+1 case |
+| [Private executions](../test/zk.c) | 30,852 checks across PTZ1, PTZ2 and [PTZ3](../test/zk3.h) |
+| [CLI](../test/zk_cli.h) | 120 commands with zero failures, covering all three modes on standalone and routed targets |
+| [Entropy](../test/zk_entropy.c) | Refused failed nonce, mask and salt draws, and stopped after 512 pools of rejected words with cleared output buffers |
+| [Arithmetic](../test/zk3_budget.c) | The QROM soundness, honest ID and file simulation bounds pass with upward rounding |
+| [Indexed example](../examples/private.lang) | 8 parsed, 8 typed, 2 laws discharged, canonical format and byte-for-byte [reference JSON](../test/json/private.json) |
+
+The [independent transcript calculation](../test/zk3_oracle.h)
+uses the test permutation to reconstruct the equation inputs,
+both full challenge answers and every opened path on public,
+committed and predicate files. It checks the order of field draws in all
+32 pairs of committed circuits. It also checks duplicate draws,
+exhaustion and the last byte of a tree's draw range. The
+[mask test](../test/zk_relations.h) covers all 2,560 positions.
+The tests exercise a 32-row table with empty and 63-byte
+results. The [separate verifier](../test/forward_reader.c)
+accepts all three PTZ3 modes and refuses a changed sibling.
+
+In a separate 23-command test, TinyCC and Clang each proved
+[choices](../examples/private.lang) at token 257 with the same
+input opening. Each verified the other's three PTZ3 files.
+The public and `nonempty` files measured 6,939,024 bytes each.
+The two 8,526,224-byte committed files had distinct result IDs.
+Both openings yielded `00ff`. The first roots differed in each
+pair. The sanitizer build also verified all six files.
+
+An additional local compatibility run used a compiler built
+from `d395004` and the updated Clang build. Each produced a
+PTZ1 file and both types of PTZ2 file for the other to verify.
+The result openings gave `00ff`. A build with AddressSanitizer
+and UndefinedBehaviorSanitizer verified all six files.
+
+For a byte comparison, a separate test used the four-row
+`setup()` in [zk.c](../test/zk.c) on arm64. In the test link
+only, byte i from `z_entropy` was `i mod 251`, starting at
+zero and continuing across calls. Read the mask pool as
+little-endian words. Commit once to 257 and use the same
+opening for the following proofs in order. First make PTZ1
+public, PTZ2 committed and PTZ2 predicate `nonempty`. Then
+make PTZ3 public, committed and `nonempty` without resetting
+the byte counter. Hash just the three concatenated proof
+buffers in each group. TinyCC and Clang matched byte for
+byte. The first group also matched `d395004`.
+
+| Group | Bytes | SHA-256 |
+|---|---:|---|
+| PTZ1 and PTZ2 | 15,525,000 | `75deeaa58dcef70d532dfed77f1573db76bd8d59ae6907868bb79d9df882aa25` |
+| PTZ3 | 22,404,272 | `d835fff4f020f9432e5fc3108c4bdd64455693aff1f8d998893b3c076e871e3a` |
+
+The reproducible byte source is strictly for this public test.
+Keep the [OS entropy source](../src/zk_random.c) in real proofs.
+
+Clang's record layouts give 62,760,080 bytes for `ZProver` and
+6,454,344 for `ZVerifier` on this host. These are individual
+heap allocations. The caller's proof buffer, target, stack and
+other process memory are separate.
+
+To repeat the full checks use separate working directories for
+each build. Run `make -B check`, `make -B check TCC=clang CC=clang`
+and the following sanitizer configuration.
+
+```text
+make -B check 'HOST=clang -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all' CC=clang
+```
+
 ## S13 checks
 
-Run `make check-zk` for [PTZ1 and PTZ2](ZERO-KNOWLEDGE.md). The
-main `make check` gate also runs these tests. The private profiles
+These are the earlier [PTZ1 and PTZ2](ZERO-KNOWLEDGE.md) results,
+before the addition of PTZ3. The private profiles
 use separate wire formats and statements from PTS1 and PTF1.
 
 | Test | Local result |

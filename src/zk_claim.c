@@ -60,6 +60,22 @@ ZkError z_target(StarkTarget *pair, const ForwardTarget *target) {
   return ZK_OK;
 }
 
+/* Distinct result values must fix distinct public bits before the last
+   permutation. The 512 nonce bits can change words 2 through 9 freely. */
+int z_result_prefixes_ok(const ZStatement *s, const LookupTable *t) {
+  unsigned i, j;
+  for (i = 0; i < t->n; i++) {
+    const LookupOutput *a = &t->records[i].payload;
+    for (j = 0; j < i; j++) {
+      const LookupOutput *b = &t->records[j].payload;
+      const uint64_t *x = s->prefixes[i], *y = s->prefixes[j];
+      if (a->length == b->length && !memcmp(a->bytes,b->bytes,a->length)) continue;
+      if (!memcmp(x,y,2*sizeof *x) && !memcmp(x+10,y+10,15*sizeof *x)) return 0;
+    }
+  }
+  return 1;
+}
+
 ZkError z_statement_checked(ZStatement *s, const StarkTarget *pair,
                             const ForwardTarget *target, const ZClaim *claim) {
   StarkDigest id, binding, policy;
@@ -71,12 +87,12 @@ ZkError z_statement_checked(ZStatement *s, const StarkTarget *pair,
   if (claim->mode == Z_PUBLIC && claim->as.output.length > t->bound) return ZK_OUTPUT;
   if (claim->mode == Z_PREDICATE && !z_policy(&policy,&claim->as.predicate)) return ZK_PREDICATE;
   memset(s,0,sizeof *s);
-  s->layout = z_layout(claim->mode);
+  s->layout = z_layout(claim->mode,claim->suite);
   sp_identify(&id,&pair->program);
   for (i = 0; i < t->n; i++) {
     const LookupOutput *row = &t->records[i].payload;
     s->token[i] = t->records[i].token;
-    if (row->length > t->bound) return ZK_TARGET;
+    if (row->length > t->bound) { zk_forget(s,sizeof *s); return ZK_TARGET; }
     switch (claim->mode) {
       case Z_PUBLIC:
         s->allowed[i] = row->length == claim->as.output.length &&
@@ -92,28 +108,39 @@ ZkError z_statement_checked(ZStatement *s, const StarkTarget *pair,
       case Z_PREDICATE:
         s->allowed[i] = (uint8_t)z_matches(&claim->as.predicate,row);
         break;
-      default: return ZK_HEADER;
+      default:
+        zk_forget(s,sizeof *s);
+        return ZK_HEADER;
     }
     matches += s->allowed[i];
   }
-  if (!matches) return claim->mode == Z_PREDICATE ? ZK_PREDICATE : ZK_OUTPUT;
+  if (!matches) {
+    zk_forget(s,sizeof *s);
+    return claim->mode == Z_PREDICATE ? ZK_PREDICATE : ZK_OUTPUT;
+  }
+  if (claim->suite == Z_PTZ3 && claim->mode == Z_COMMITTED && !z_result_prefixes_ok(s,t)) {
+    zk_forget(s,sizeof *s);
+    return ZK_TARGET;
+  }
   sp_hash(&binding,SP_CERTIFICATE,pair->weights,pair->nw,pair->certificate,pair->nc);
   memcpy(p,"PTZ\1\0\1\0\0",8);
   memcpy(p+8,id.bytes,STARK_DIGEST);
   memcpy(p+104,binding.bytes,STARK_DIGEST);
   memcpy(p+200,claim->input.bytes,STARK_DIGEST);
+  if (claim->suite == Z_PTZ3) p[3] = 3;
   if (claim->mode == Z_PUBLIC) {
-    p[296] = claim->as.output.length;
-    memcpy(p+297,claim->as.output.bytes,claim->as.output.length);
+    unsigned at = claim->suite == Z_PTZ3 ? 304 : 296;
+    p[at] = claim->as.output.length;
+    memcpy(p+at+1,claim->as.output.bytes,claim->as.output.length);
   } else {
-    p[3] = 2;
+    if (claim->suite == Z_LEGACY) p[3] = 2;
     p[296] = (uint8_t)claim->mode;
     if (claim->mode == Z_COMMITTED) {
       memcpy(p+304,claim->as.commitment.bytes,STARK_DIGEST);
       final_state(s->result,p+304);
     } else memcpy(p+304,policy.bytes,STARK_DIGEST);
   }
-  if (fw_bind_route(p,target) != FW_OK) return ZK_ROUTE;
+  if (fw_bind_route(p,target) != FW_OK) { zk_forget(s,sizeof *s); return ZK_ROUTE; }
   initial(s->start,Z_TOKEN,&id);
   final_state(s->stop,p+200);
   return ZK_OK;

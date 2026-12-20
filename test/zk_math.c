@@ -55,9 +55,40 @@ static void folds(void) {
   MUST(!z_fold(&d,a,coins));
 }
 
+static void degree(void) {
+  /* PTZ3 checks all high coefficients of the interpolant. */
+  unsigned i;
+  memset(a,0,sizeof a);
+  a[Z_K-1] = 1;
+  MUST(z_low_degree(a));
+  for (i = Z_K; i < 2*Z_K; i++) {
+    a[i] = Z_P-1;
+    MUST(!z_low_degree(a));
+    a[i] = 0;
+  }
+  z_evaluate(&d,a,2*Z_K);
+  z_interpolate(&d,a,2*Z_K);
+  MUST(z_low_degree(a));
+  /* A degree K+1 polynomial can cancel under one fold coin; z_low_degree catches it. */
+  {
+    Zp coins[Z_LOG];
+    for (i = 0; i < Z_LOG; i++) coins[i] = 3+5*i;
+    memset(a,0,sizeof a);
+    a[Z_K] = zp_sub(0,coins[0]);
+    a[Z_K+1] = 1;
+    memcpy(b,a,2*Z_K*sizeof *b);
+    z_evaluate(&d,b,2*Z_K);
+    MUST(z_fold(&d,b,coins));
+    z_evaluate(&d,a,2*Z_K);
+    z_interpolate(&d,a,2*Z_K);
+    MUST(!z_low_degree(a));
+  }
+}
+
 int main(void) {
   domains();
   folds();
-  printf("S13 field and FRI: %u checks\n",checks);
+  degree();
+  printf("PTZ field, degree and FRI: %u checks\n",checks);
   return 0;
 }

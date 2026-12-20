@@ -649,6 +649,27 @@ has its own field, frame and [error analysis](docs/ZERO-KNOWLEDGE.md#ideal-sound
 Distinguish the ideal oracle result from a security claim for
 the noninteractive implementation.
 
+### PTZ3 quantum model
+
+Keep PTZ1 and PTZ2 as specified above. Choose [PTZ3](docs/POST-QUANTUM.md)
+explicitly at both endpoints for the 192-bit experiment. Keep the
+same private relation and three disclosures. Require 32 independent
+lanes, 512 trees of 64 points, five distinct openings per tree,
+112-byte salts and tree digests, two separately framed transcript
+queries and a full degree check in addition to FRI. Bind all public
+equation inputs before generating the first challenge. For
+committed output require that different values have different
+[fixed input bits](docs/POST-QUANTUM.md#honestly-created-commitments)
+to the last permutation. Refuse an unexpected version without
+retrying another profile.
+
+In the [quantum random-oracle game](docs/POST-QUANTUM.md#game),
+bound the probability of any false acceptance below `2^-192`
+with at most `2^192` total queries across proofs. Include the
+verification cost. Check the [numerical bound](test/zk3_budget.c)
+and state the [file privacy model](docs/POST-QUANTUM.md#what-the-proof-files-reveal)
+separately. Keep the concrete security question open.
+
 ## 8. Host, store and updates
 
 TinyCC is the host. [PIN](PIN) lists the tested tool versions. See the
@@ -816,8 +837,9 @@ The confirmed readings have the following effects.
 - O5. PTS1 checks a public machine run. PTF1 checks a public
   integer forward pass for one profile 1 block. Keep the
   192-bit target for the broader analysis. PTZ masks the input
-  and offers three result disclosures. A concrete quantum
-  security proof remains open. The full-opening results do
+  and offers three result disclosures. PTZ3 has a
+  [conditional bound](docs/POST-QUANTUM.md#quantum-soundness).
+  A concrete quantum security proof remains open. The full-opening results do
   not cover sampled checks.
 - O6. The [S11 fixture](docs/SERVICE.md) selects a test provider
   and a provisional price. Q10 defers hosting. The real provider,

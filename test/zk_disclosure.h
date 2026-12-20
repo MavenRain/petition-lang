@@ -67,7 +67,7 @@ static void result_case(const RomProgram *p, const LookupOutput *expected) {
   MUST(zk_verify_committed(&target,&c,hidden.bytes,sizeof hidden.bytes) == ZK_HEADER);
   hidden.bytes[297] ^= 1;
   {
-    size_t wide_at = z_layout(Z_COMMITTED).open + Z_SALT + 4*(Z_MAX_COLS - 1);
+    size_t wide_at = z_layout(Z_COMMITTED,Z_LEGACY).open + Z_SALT + 4*(Z_MAX_COLS - 1);
     uint8_t saved[4];
     memcpy(saved,hidden.bytes+wide_at,4);
     z_store(hidden.bytes+wide_at,Z_P);
@@ -87,6 +87,7 @@ static void result_case(const RomProgram *p, const LookupOutput *expected) {
   MUST(zk_verify_committed(&target,&c,hidden.bytes,sizeof hidden.bytes) == ZK_ROOT);
   hidden.bytes[sizeof hidden.bytes-1] ^= 1;
   MUST(zk_verify(&target,&claim,hidden.bytes,sizeof hidden.bytes) == ZK_SIZE);
+  MUST(zk3_verify_committed(&target,&c,hidden.bytes,sizeof hidden.bytes) == ZK_SIZE);
   MUST(zk_verify_committed(&target,&c,proof.bytes,sizeof proof.bytes) == ZK_SIZE);
   MUST(zk_verify_committed(&target,&c,hidden.bytes,sizeof hidden.bytes-1) == ZK_SIZE);
   MUST(zk_verify_committed(&target,&c,hidden.bytes,sizeof hidden.bytes+1) == ZK_SIZE);
@@ -263,6 +264,7 @@ static void disclosures(void) {
   MUST(zk_verify_predicate(&target,NULL,limited.bytes,sizeof limited.bytes) == ZK_INPUT);
   MUST(zk_verify_predicate(NULL,&c,limited.bytes,sizeof limited.bytes) == ZK_TARGET);
   MUST(zk_verify_predicate(&target,&c,hidden.bytes,sizeof hidden.bytes) == ZK_SIZE);
+  MUST(zk3_verify_predicate(&target,&c,limited.bytes,sizeof limited.bytes) == ZK_SIZE);
   MUST(zk_verify(&target,&claim,limited.bytes,sizeof limited.bytes) == ZK_SIZE);
   MUST(zk_parse_predicate("length=1..63",&c.predicate) == ZK_OK);
   MUST(zk_verify_predicate(&target,&c,limited.bytes,sizeof limited.bytes) == ZK_HEADER);

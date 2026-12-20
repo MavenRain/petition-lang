@@ -80,10 +80,12 @@ static void boundaries(ZCircuit *a, const ZStatement *s, int result) {
 }
 
 static int circuit(ZCircuit *a, const ZDomain *d, const ZStatement *s,
-                   const StarkDigest *seed, unsigned lane, int result) {
+                   const ZFirst *seed, unsigned lane, int result) {
   ZCoins c;
   unsigned b, n = result ? Z_SELECT : Z_WIDTH;
-  z_coins(&c,seed,result ? Z_SECOND : Z_CHALLENGE,lane);
+  if (s->layout.suite == Z_PTZ3)
+    z_stream(&c,seed->bytes+Z3_DIGEST+(2*lane+result)*Z3_COINS,Z3_COINS);
+  else z_coins(&c,&seed->seed,result ? Z_SECOND : Z_CHALLENGE,lane);
   memset(a,0,sizeof *a);
   if (!z_sample(&c,a->mix,n) || !z_sample(&c,a->gate,n) ||
       !z_sample(&c,a->binary,25) || !z_sample(&c,a->initial,25) ||
@@ -106,8 +108,9 @@ static int circuit(ZCircuit *a, const ZDomain *d, const ZStatement *s,
 }
 
 int z_challenge(ZChallenge *a, const ZDomain *d, const ZStatement *s,
-                const StarkDigest *seed, unsigned lane) {
+                const ZFirst *seed, unsigned lane) {
   a->width = s->layout.width;
+  a->lanes = s->layout.lanes;
   return circuit(&a->input,d,s,seed,lane,0) &&
          (a->width == Z_WIDTH || circuit(&a->output,d,s,seed,lane,1));
 }
@@ -182,5 +185,5 @@ Zp z_residual(const ZChallenge *a, const ZPoint *point, unsigned index, unsigned
   Zp sum = residual(&a->input,w,w[Z_SELECT],index);
   if (a->width == Z_WIDE)
     sum = zp_add(sum,residual(&a->output,w+Z_WIDTH,w[Z_SELECT],index));
-  return plus(sum,a->input.scale,w[a->width+Z_LANES+lane]);
+  return plus(sum,a->input.scale,w[a->width+a->lanes+lane]);
 }

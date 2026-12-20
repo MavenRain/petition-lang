@@ -15,7 +15,8 @@ machine only.
 output are public. The verifier can try at most 32 addresses.
 The proof also contains the token. Do not use this profile for
 a secret input. See [disclosure](#disclosure-and-reuse) and the
-separate [PTZ1 and PTZ2 private input profiles](ZERO-KNOWLEDGE.md).
+separate [private input profiles](ZERO-KNOWLEDGE.md), including
+the opt-in [PTZ3](POST-QUANTUM.md).
 
 ## Commands
 

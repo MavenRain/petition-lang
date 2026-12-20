@@ -138,6 +138,9 @@ input commitment using a masked STARK with FRI. Let the verifier
 require an exact result, an independently blinded commitment to
 that result or a condition on the result. Give the ideal oracle
 bounds separately from the concrete 192-bit quantum goal.
+The opt-in [PTZ3 profile](POST-QUANTUM.md) treats adaptive
+quantum queries and repeated proofs in a random-oracle model.
+Its [limits](POST-QUANTUM.md#limits) apply to all three modes.
 
 ## 9. Agent adoption, discovery and funding
 

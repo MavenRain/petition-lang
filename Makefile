@@ -51,7 +51,7 @@ build/langc: $(SRC) $(HEADERS) build/domain.c
 	$(HOST) $(CFLAGS) -DPETITION_STORE -o build/langc $(SRC) build/domain.c -lsqlite3
 
 check-clang: build/domain.c
-	$(CC) $(CLANG_FLAGS) test/zk.c test/zk_math.c test/zk_entropy.c
+	$(CC) $(CLANG_FLAGS) test/zk.c test/zk_math.c test/zk_entropy.c test/zk3_budget.c
 	$(CC) $(CLANG_FLAGS) -DPETITION_ZK_READER test/forward_reader.c
 	$(CC) $(CLANG_FLAGS) test/forward.c test/forward_reader.c
 	$(CC) $(CLANG_FLAGS) -DPETITION_STORE $(SRC) gen/embed.c build/domain.c test/s2.c test/contract.c test/s3.c test/transactions.c test/links.c test/lookup.c test/weights.c test/gguf.c test/gguf_base.c test/stark_math.c test/stark.c test/stark_reader.c test/stark_sampler.c test/tools.c
@@ -151,7 +151,10 @@ build/forward-reader: test/forward_reader.c test/weight_reader.h src/kernel/url.
 build/zk-math: test/zk_math.c src/zk_field.c $(HEADERS) | build/domain.c
 	$(HOST) $(CFLAGS) -o $@ test/zk_math.c src/zk_field.c
 
-build/zk-test: test/zk.c test/zk_relations.h test/zk_disclosure.h test/stark_hash_oracle.h $(ZK_TEST) src/zk_random.c $(HEADERS) | build/domain.c
+build/zk3-budget: test/zk3_budget.c $(HEADERS) | build/domain.c
+	$(HOST) $(CFLAGS) -o $@ test/zk3_budget.c
+
+build/zk-test: test/zk.c test/zk_relations.h test/zk_disclosure.h test/zk3.h test/zk3_oracle.h test/stark_hash_oracle.h $(ZK_TEST) src/zk_random.c $(HEADERS) | build/domain.c
 	$(HOST) $(CFLAGS) -o $@ test/zk.c $(ZK_TEST) src/zk_random.c
 
 build/zk-entropy: test/zk_entropy.c $(ZK_TEST) $(HEADERS) | build/domain.c
@@ -160,7 +163,8 @@ build/zk-entropy: test/zk_entropy.c $(ZK_TEST) $(HEADERS) | build/domain.c
 build/zk-reader: test/forward_reader.c test/weight_reader.h src/kernel/url.c $(LOOKUP) $(READER) src/gguf_unpack.c $(LOADER) $(STARK_COMMON) src/forward_claim.c $(ZK_VERIFY) $(HEADERS) | build/domain.c
 	$(HOST) $(CFLAGS) -DPETITION_ZK_READER -o $@ test/forward_reader.c src/kernel/url.c $(LOOKUP) $(READER) src/gguf_unpack.c $(LOADER) $(STARK_COMMON) src/forward_claim.c $(ZK_VERIFY)
 
-check-zk: check-clang build/zk-math build/zk-test build/zk-entropy build/s2-test
+check-zk: check-clang build/zk-math build/zk-test build/zk-entropy build/zk3-budget build/s2-test
+	build/zk3-budget
 	build/zk-math
 	build/zk-entropy
 	build/zk-test
@@ -170,7 +174,8 @@ check-forward: check-clang build/forward-test build/s2-test
 	build/forward-test
 	build/s2-test --forward
 
-check: build/langc check-clang build/s2-test build/contract check-store build/links-test build/lookup-test build/weights-test build/gguf-test build/stark-math build/stark-test build/stark-sampler build/forward-test build/zk-math build/zk-entropy build/zk-test check-tools check-service
+check: build/langc check-clang build/s2-test build/contract check-store build/links-test build/lookup-test build/weights-test build/gguf-test build/stark-math build/stark-test build/stark-sampler build/forward-test build/zk-math build/zk-entropy build/zk-test build/zk3-budget check-tools check-service
+	build/zk3-budget
 	sh test/gate.sh
 	TCC="$(HOST)" node test/regressions.js
 	node test/printer-regressions.js

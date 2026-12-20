@@ -103,3 +103,6 @@ the input opening private. Agree on the input commitment and
 mode independently. Use `--public` for exact output, `--committed`
 for a hidden output with a separate opening or `--predicate` for
 a condition alone. The table and target remain public.
+For [PTZ3](docs/POST-QUANTUM.md#running-ptz3) put `--ptz3`
+before the disclosure flag on both commands. Its quantum
+bound assumes ideal oracles.

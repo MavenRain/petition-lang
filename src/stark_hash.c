@@ -1,5 +1,5 @@
-/* KECCAK[832](N,768). Byte strings use pad10*1 without a SHA-3
-   domain suffix. Read one 96-byte rate block after the last round. */
+/* KECCAK[832](N,d). Byte strings use pad10*1 without a SHA-3 suffix.
+   sp_hash still returns exactly the first 96-byte rate block. */
 #include "stark_internal.h"
 
 typedef struct {
@@ -83,8 +83,8 @@ static void part(Sponge *s, const void *p, size_t n) {
   absorb(s,p,n);
 }
 
-void sp_hash(StarkDigest *out, unsigned purpose, const void *a, size_t na,
-             const void *b, size_t nb) {
+void sp_xof(uint8_t *out, size_t length, unsigned purpose, const void *a, size_t na,
+            const void *b, size_t nb) {
   Sponge s = {{0},0};
   uint8_t prefix[5] = {'P','T','S',1,0};
   unsigned i;
@@ -94,7 +94,17 @@ void sp_hash(StarkDigest *out, unsigned purpose, const void *a, size_t na,
   part(&s,b,nb);
   s.lane[s.used/8] ^= UINT64_C(1) << (8*(s.used%8));
   s.lane[11] ^= UINT64_C(1) << 63;
-  sp_permute(s.lane);
-  for (i = 0; i < STARK_DIGEST; i++) out->bytes[i] = (uint8_t)(s.lane[i/8]>>(8*(i%8)));
+  while (length) {
+    size_t n = length < 96 ? length : 96;
+    sp_permute(s.lane);
+    for (i = 0; i < n; i++) out[i] = (uint8_t)(s.lane[i/8]>>(8*(i%8)));
+    out += n;
+    length -= n;
+  }
   wipe(&s,sizeof s);
+}
+
+void sp_hash(StarkDigest *out, unsigned purpose, const void *a, size_t na,
+             const void *b, size_t nb) {
+  sp_xof(out->bytes,STARK_DIGEST,purpose,a,na,b,nb);
 }

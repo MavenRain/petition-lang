@@ -139,6 +139,7 @@ static void refuse(void) {
 
 #include "zk_relations.h"
 #include "zk_disclosure.h"
+#include "zk3.h"
 
 static void bounds(void) {
   char frame[LOOKUP_FRAME+1];
@@ -166,6 +167,7 @@ static void bounds(void) {
     MUST(zk_prove(&target,&opening,&proof) == ZK_OK);
     MUST(check() == ZK_OK);
     result_case(&pair->program,&claim.output);
+    ptz3_bounds(&pair->program);
     claim.output = table.records[31-i].payload;
     MUST(check() == ZK_HEADER);
   }
@@ -175,10 +177,11 @@ int main(void) {
   setup();
   private_run();
   refuse();
+  ptz3();
   equations();
   masking();
   disclosures();
   bounds();
-  printf("S13 private execution: %u checks\n",checks);
+  printf("PTZ1, PTZ2 and PTZ3 private execution: %u checks\n",checks);
   return 0;
 }

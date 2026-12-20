@@ -1,5 +1,10 @@
 # petition-lang status
 
+[PTZ3](POST-QUANTUM.md) adds an opt-in quantum random-oracle
+bound for the three private claims. Use `--ptz3` at both ends.
+The [checks](VALIDATION.md#ptz3-checks) include the arithmetic
+of the bound. Concrete hash security remains open.
+
 S13 supports a private address with [three disclosure modes](ZERO-KNOWLEDGE.md).
 PTZ1 publishes the result. PTZ2 proves a result commitment or
 a predicate. See the [checks](VALIDATION.md#s13-checks) and
@@ -23,7 +28,8 @@ boundary for other architectures.
 - The [private verifier](../src/zk_verify.c) checks a masked
   STARK with FRI for a randomized input commitment. It checks
   the program and all reachable profile 1 outputs using the
-  existing certificate reader. It accepts standalone pairs and
+  existing certificate reader. PTZ3 also checks the exact
+  degree of every blinded batch. It accepts standalone pairs and
   checked GGUF routes. The [example](../examples/private.lang)
   has two choices with the same result. A recipient can open
   the committed result separately without the input opening.

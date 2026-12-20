@@ -53,6 +53,8 @@ int sp_domain(SpDomain *d);
 void sp_extend(Fp *v, const SpDomain *d, unsigned known);
 int sp_degree(const Fp *v, const SpDomain *d, unsigned limit);
 void sp_permute(uint64_t *a);
+void sp_xof(uint8_t *out, size_t length, unsigned purpose, const void *a, size_t na,
+            const void *b, size_t nb);
 void sp_hash(StarkDigest *out, unsigned purpose, const void *a, size_t na,
              const void *b, size_t nb);
 void sp_leaf(StarkDigest *out, unsigned id, unsigned i, const uint8_t *p, size_t n);

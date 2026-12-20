@@ -3,11 +3,19 @@
 #include <stdio.h>
 
 static size_t fail_size;
+static unsigned rejected_pools;
 static ZkProof proof;
 static ZkCommittedProof hidden;
 static ZkPredicateProof limited;
+static Zk3Proof plain3;
+static Zk3PredicateProof limited3;
+static Zk3CommittedProof joint;
 
 int z_entropy(void *data, size_t size) {
+  if (!fail_size && size == 4096*sizeof(Zp)) {
+    memset(data,255,size);
+    return ++rejected_pools <= 512;
+  }
   memset(data,42,size);
   return size != fail_size;
 }
@@ -31,6 +39,8 @@ int main(void) {
   ZkOutputOpening opening;
   ZkOutputCommitment result;
   ZkPredicate predicate;
+  static const size_t failures[] = {64,4096*sizeof(Zp),Z_N*Z3_SALT,0};
+  unsigned i;
   if (lookup_prepare(&table,&repo,1,0,wire,sizeof wire-1,limits) != LK_OK) return 1;
   pair->program.table = &table;
   if (rom_compile(&pair->program,&weights,&cert) != ROM_OK) return 1;
@@ -90,6 +100,42 @@ int main(void) {
   memset(&limited,1,sizeof limited);
   if (zk_prove_predicate(&target,&secret,&predicate,&limited) != ZK_RANDOM ||
       !blank(limited.bytes,sizeof limited.bytes)) return 1;
-  puts("S13 refused entropy failures for both nonces, field masks and leaf salts");
+  fail_size = Z_N*Z3_SALT;
+  if (zk_prove_committed(&target,&secret,&opening,&result,&hidden) != ZK_OK) return 1;
+  /* Zero requests an exhausted tape of rejected field words. */
+  fail_size = 64;
+  cert.bytes[cert.size-1] ^= 1;
+  memset(&opening,1,sizeof opening);
+  memset(&result,1,sizeof result);
+  memset(&joint,1,sizeof joint);
+  if (zk3_prove_committed(&target,&secret,&opening,&result,&joint) != ZK_TARGET ||
+      !blank(opening.bytes,sizeof opening.bytes) || !blank(result.bytes,sizeof result.bytes) ||
+      !blank(joint.bytes,sizeof joint.bytes)) return 1;
+  cert.bytes[cert.size-1] ^= 1;
+  for (i = 0; i < sizeof failures/sizeof *failures; i++) {
+    fail_size = failures[i];
+    if (!fail_size) rejected_pools = 0;
+    memset(&joint,1,sizeof joint);
+    memset(&opening,1,sizeof opening);
+    memset(&result,1,sizeof result);
+    if (zk3_prove_committed(&target,&secret,&opening,&result,&joint) != ZK_RANDOM ||
+        !blank(opening.bytes,sizeof opening.bytes) || !blank(result.bytes,sizeof result.bytes) ||
+        !blank(joint.bytes,sizeof joint.bytes)) return 1;
+    if (!fail_size && rejected_pools != 512) return 1;
+  }
+  for (i = 1; i < sizeof failures/sizeof *failures; i++) {
+    fail_size = failures[i];
+    if (!fail_size) rejected_pools = 0;
+    memset(&plain3,1,sizeof plain3);
+    if (zk3_prove(&target,&secret,&plain3) != ZK_RANDOM ||
+        !blank(plain3.bytes,sizeof plain3.bytes)) return 1;
+    if (!fail_size && rejected_pools != 512) return 1;
+    if (!fail_size) rejected_pools = 0;
+    memset(&limited3,1,sizeof limited3);
+    if (zk3_prove_predicate(&target,&secret,&predicate,&limited3) != ZK_RANDOM ||
+        !blank(limited3.bytes,sizeof limited3.bytes)) return 1;
+    if (!fail_size && rejected_pools != 512) return 1;
+  }
+  puts("PTZ refused entropy failures for both nonces, field masks and leaf salts");
   return 0;
 }

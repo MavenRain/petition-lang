@@ -20,7 +20,7 @@ static void unshift_circuit(ZCircuit *a) {
 }
 
 static void prepare_weights(const ZStatement *s) {
-  StarkDigest seed = {{13,1}};
+  static const ZFirst seed = {{{13,1}}};
   MUST(z_challenge(&challenge,&domain,s,&seed,0));
   unshift_circuit(&challenge.input);
   if (s->layout.width == Z_WIDE) unshift_circuit(&challenge.output);
@@ -109,14 +109,13 @@ static void root_at(Zp *v, unsigned degree, Zp x) {
   v[0] = zp_sub(0,zp_mul(v[0],x));
 }
 
-static void masking(void) {
-  static Zp left[Z_N], right[Z_N], difference[Z_K] = {1};
-  StarkDigest seed = {{13,2}};
-  unsigned index[Z_Q], i, degree = 0;
+static void mask_points(const unsigned *index, ZLayout shape) {
+  static Zp left[Z_N], right[Z_N];
+  Zp difference[Z_K] = {1};
+  unsigned i, degree = 0;
   Zp x1 = domain.root[64*(2*Z_N/Z_K)], y0, y1, slope;
-  z_queries(index,&seed);
-  for (i = 0; i < Z_Q; i++) {
-    MUST(index[i]/Z_BLOCK == i);
+  for (i = 0; i < shape.queries; i++) {
+    MUST(index[i]/shape.block == i/shape.picks);
     root_at(difference,degree++,domain.root[1+2*index[i]]);
   }
   for (i = 0; i < Z_K; i++)
@@ -136,6 +135,14 @@ static void masking(void) {
   }
   z_extend(&domain,left);
   z_extend(&domain,right);
-  for (i = 0; i < Z_Q; i++) MUST(left[index[i]] == right[index[i]]);
+  for (i = 0; i < shape.queries; i++) MUST(left[index[i]] == right[index[i]]);
   MUST(memcmp(left,right,sizeof left) != 0);
+}
+
+static void masking(void) {
+  static const ZFinal seed = {{{13,2}}};
+  ZLayout shape = z_layout(Z_PUBLIC,Z_LEGACY);
+  unsigned index[Z_Q];
+  MUST(z_queries(index,&seed,&shape));
+  mask_points(index,shape);
 }

@@ -6,11 +6,11 @@ the expected commitment and satisfies the requested output
 claim. The verifier knows the program, full table, integer
 target and input commitment. It needs neither private opening.
 
-| Mode | Additional public claim | Proof bytes |
-|---|---|---:|
-| Public (PTZ1, default) | Exact output and length | 4,751,720 |
-| Committed (PTZ2) | Fresh commitment to the output and length | 6,021,520 |
-| Predicate only (PTZ2) | A specified condition on the output holds | 4,751,760 |
+| Mode | Additional public claim | Default bytes | PTZ3 bytes |
+|---|---|---:|---:|
+| Public (PTZ1) | Exact output and length | 4,751,720 | 6,939,024 |
+| Committed (PTZ2) | Fresh commitment to the output and length | 6,021,520 | 8,526,224 |
+| Predicate only (PTZ2) | A specified condition on the output holds | 4,751,760 | 6,939,024 |
 
 In [private.lang](../examples/private.lang), 257 and 65535 both
 return `00ff`. The public answer leaves two possibilities. Token
@@ -23,7 +23,9 @@ cannot hide what the public statement implies.
 
 Use this profile to test the protocol locally. The
 [security boundary](#security-boundary) matters for sensitive
-data. The 192-bit post-quantum goal remains open. [PTS1](STARK.md)
+data. [PTZ3](POST-QUANTUM.md) meets the numerical target in
+a quantum random-oracle model. Concrete 192-bit security
+remains open. [PTS1](STARK.md)
 and [PTF1](FORWARD.md) continue to disclose the selected input.
 
 ## Commands
@@ -58,6 +60,11 @@ by the same ID. Proving reads exactly 66 private bytes, checks the target
 and verifies the proof before publishing it. No command replaces
 an existing output file. Agree on the expected claim separately.
 Never derive it by reading the proof under test.
+
+The commands below show the defaults. To use
+[PTZ3](POST-QUANTUM.md#running-ptz3), insert `--ptz3` immediately
+before the disclosure flag on both commands. Use the same
+`zk-commit` and `zk-open` commands for every version.
 
 ### Public output
 
@@ -151,6 +158,13 @@ out of logs and erase it with `zk_forget` when done. Pass
 | Committed | `zk_prove_committed` | `ZkCommittedClaim` | `zk_verify_committed` |
 | Predicate | `zk_prove_predicate` | `ZkPredicateClaim` | `zk_verify_predicate` |
 
+The table above covers PTZ1 and PTZ2. For PTZ3 use the separate
+`zk3_prove`, `zk3_verify`, `zk3_prove_committed`,
+`zk3_verify_committed`, `zk3_prove_predicate` and
+`zk3_verify_predicate` functions with `Zk3Proof`,
+`Zk3CommittedProof` and `Zk3PredicateProof` in [zk.h](../src/zk.h).
+See [Running PTZ3](POST-QUANTUM.md#running-ptz3).
+
 Use `zk_open_output` for separate opening and `zk_parse_predicate`
 to construct a typed condition. An error makes all output
 buffers unusable. `zk_code` and `zk_cause` distinguish size, target,
@@ -182,6 +196,9 @@ It gives no evidence of hardware execution, other activation
 functions, cross-block inference, or arbitrary kernel programs.
 
 ## Protocol
+
+This section specifies PTZ1 and PTZ2. For PTZ3 use the
+[separate parameters and encoding](POST-QUANTUM.md#protocol-and-encoding).
 
 Use the [PTS1 framed hash](STARK.md) with the 96-byte output
 of KECCAK[832], full Keccak-f[1600] and pad10*1. The permutation
@@ -517,6 +534,10 @@ bound. Use fresh masks on every run.
 
 ## Security boundary
 
+For PTZ3 see the [quantum game](POST-QUANTUM.md#game) and
+[limits](POST-QUANTUM.md#limits). The next paragraph concerns
+PTZ1 and PTZ2.
+
 The ideal calculations above cover the algebraic relation and
 the specified opening budget. The file format replaces ideal
 oracles with salted Merkle trees and public coins with hash
@@ -532,9 +553,9 @@ over the public table. Revealing the output opening discloses
 the result and length. It does not include the input nonce.
 Proofs can be replayed. Reusing the same input commitment links
 proofs. Several successful predicates on the same commitment
-can narrow the possible rows to one. The proof size identifies
+can narrow the possible rows to one. The header identifies
 the mode. The table bound, every candidate length and the public
-condition are visible. PTZ2 omits the selected length, which may
+condition are visible. Committed and predicate proofs omit the selected length, which may
 still follow from the claim. Process timing, memory,
 terminal echo, logs, filesystem access and compromised randomness
 are outside the model. Never include a secret in the public

@@ -27,13 +27,33 @@ typedef char ZkPredicateSizeCheck[(ZK_PROOF_SIZE+Z_EXTRA == ZK_PREDICATE_PROOF_S
 typedef char ZkCommittedSizeCheck[(ZK_PREDICATE_PROOF_SIZE+Z_Q*4*Z_SELECT ==
                                   ZK_COMMITTED_PROOF_SIZE) ? 1 : -1];
 
+/* Five distinct openings per tree use exactly the free slots per column.
+   The two long random-oracle answers have fixed, disjoint byte ranges. */
+enum {
+  Z3_LANES=32, Z3_HEIGHT=6, Z3_BLOCK=1<<Z3_HEIGHT, Z3_TREES=Z_N/Z3_BLOCK,
+  Z3_PICKS=5, Z3_Q=Z3_TREES*Z3_PICKS, Z3_SALT=112, Z3_DIGEST=112,
+  Z3_MAX_COLS=Z_WIDE+2*Z3_LANES, Z3_MAX_LEAF=Z3_SALT+4*Z3_MAX_COLS,
+  Z3_REPLY=Z_HEADER2+Z3_TREES*Z3_DIGEST, Z3_OPEN=Z3_REPLY+Z3_LANES*Z_STRIDE,
+  Z3_PATH=Z3_SALT+4*(Z_WIDTH+2*Z3_LANES)+Z3_HEIGHT*Z3_DIGEST,
+  Z3_DRAW=128, Z3_COINS=12288, Z3_BETA=384, Z3_INDICES=Z3_TREES*Z3_DRAW,
+  Z3_FIRST_BYTES=Z3_DIGEST+2*Z3_LANES*Z3_COINS,
+  Z3_FINAL_BYTES=Z3_INDICES+Z3_LANES*Z3_BETA
+};
+typedef char Z3SizeCheck[(Z3_Q == Z_K-64*24 &&
+                           Z3_OPEN+Z3_Q*Z3_PATH == ZK3_PROOF_SIZE &&
+                           ZK3_PROOF_SIZE == ZK3_PREDICATE_PROOF_SIZE &&
+                           ZK3_PROOF_SIZE+Z3_Q*4*Z_SELECT == ZK3_COMMITTED_PROOF_SIZE) ? 1 : -1];
+
 enum {
   Z_TOKEN=32, Z_LEAF, Z_NODE, Z_STATEMENT, Z_CHALLENGE, Z_RESPONSE, Z_FRI, Z_QUERY,
-  Z_VALUE, Z_BLIND, Z_SECOND, Z_POLICY
+  Z_VALUE, Z_BLIND, Z_SECOND, Z_POLICY,
+  Z3_LEAF=48, Z3_NODE, Z3_FIRST, Z3_FINAL
 };
+typedef enum { Z_LEGACY, Z_PTZ3 } ZSuite;
 typedef enum { Z_PUBLIC, Z_COMMITTED, Z_PREDICATE } ZMode;
 typedef struct {
   ZMode mode;
+  ZSuite suite;
   ZkCommitment input;
   union {
     LookupOutput output;
@@ -43,9 +63,11 @@ typedef struct {
 } ZClaim;
 /* Select the shape from the caller's claim, never from an untrusted header. */
 typedef struct {
+  ZSuite suite;
+  unsigned lanes, trees, block, picks, queries, digest, salt;
   unsigned roots, reply, open, width, cols, leaf, path, size;
 } ZLayout;
-ZLayout z_layout(ZMode mode);
+ZLayout z_layout(ZMode mode, ZSuite suite);
 
 typedef uint32_t Zp;
 #define Z_P UINT32_C(2013265921)
@@ -61,7 +83,7 @@ static inline Zp zp_mul(Zp x, Zp y) {
 }
 
 typedef struct { Zp root[2*Z_N]; } ZDomain;
-typedef struct { Zp v[Z_MAX_COLS]; } ZPoint;
+typedef struct { Zp v[Z3_MAX_COLS]; } ZPoint;
 typedef struct {
   ZLayout layout;
   uint8_t header[Z_HEADER2];
@@ -70,9 +92,14 @@ typedef struct {
   uint16_t token[LOOKUP_ROWS];
   uint8_t allowed[LOOKUP_ROWS];
 } ZStatement;
+typedef struct { uint8_t bytes[Z3_DIGEST]; } ZDigest;
+typedef union { StarkDigest seed; uint8_t bytes[Z3_FIRST_BYTES]; } ZFirst;
+typedef union { StarkDigest seed; uint8_t bytes[Z3_FINAL_BYTES]; } ZFinal;
 typedef struct {
   StarkDigest seed, block;
-  unsigned tag, lane, next, used;
+  const uint8_t *stream;
+  unsigned length;
+  unsigned fixed, tag, lane, next, used;
 } ZCoins;
 
 /* Each constraint has its own multiplier. Public weights for rotated
@@ -84,7 +111,7 @@ typedef struct {
 } ZCircuit;
 typedef struct {
   ZCircuit input, output;
-  unsigned width;
+  unsigned width, lanes;
 } ZChallenge;
 
 extern const uint8_t z_rotation[25];
@@ -103,9 +130,11 @@ int z_domain(ZDomain *d);
 void z_extend(const ZDomain *d, Zp *v);
 void z_evaluate(const ZDomain *d, Zp *v, unsigned n);
 void z_interpolate(const ZDomain *d, Zp *v, unsigned n);
+int z_low_degree(const Zp coefficients[2*Z_K]);
 int z_fold(const ZDomain *d, Zp *v, const Zp *coin);
 
 ZkError z_target(StarkTarget *pair, const ForwardTarget *target);
+int z_result_prefixes_ok(const ZStatement *s, const LookupTable *t);
 ZkError z_statement_checked(ZStatement *s, const StarkTarget *pair,
                             const ForwardTarget *target, const ZClaim *claim);
 ZkError z_statement(ZStatement *s, const ForwardTarget *target, const ZClaim *claim);
@@ -115,17 +144,18 @@ void z_value(StarkDigest *out, const StarkDigest *id, const LookupOutput *output
 void z_blind(ZkOutputCommitment *out, const StarkDigest *value, const uint8_t *nonce);
 ZkError z_verify(const ForwardTarget *target, const ZClaim *claim,
                  const uint8_t *proof, size_t size);
-void z_leaf(StarkDigest *out, unsigned index, const uint8_t *leaf, const ZLayout *shape);
-void z_node(StarkDigest *out, const StarkDigest *left, const StarkDigest *right);
-void z_seed(StarkDigest *out, const uint8_t *proof, const ZLayout *shape);
-void z_response(StarkDigest *out, const StarkDigest *seed,
+void z_leaf(ZDigest *out, unsigned index, const uint8_t *leaf, const ZLayout *shape);
+void z_node(ZDigest *out, const ZDigest *left, const ZDigest *right, const ZLayout *shape);
+void z_seed(ZFirst *out, const uint8_t *proof, const ZStatement *s);
+void z_response(ZFinal *out, const ZFirst *seed,
                 const uint8_t *proof, const ZLayout *shape);
 void z_coins(ZCoins *c, const StarkDigest *seed, unsigned tag, unsigned lane);
+void z_stream(ZCoins *c, const uint8_t *stream, unsigned length);
 int z_sample(ZCoins *c, Zp *out, unsigned n);
-void z_queries(unsigned *index, const StarkDigest *seed);
+int z_queries(unsigned *index, const ZFinal *seed, const ZLayout *shape);
 
 int z_challenge(ZChallenge *a, const ZDomain *d, const ZStatement *s,
-                const StarkDigest *seed, unsigned lane);
+                const ZFirst *seed, unsigned lane);
 Zp z_residual(const ZChallenge *a, const ZPoint *point, unsigned index, unsigned lane);
 Zp z_blend(const ZChallenge *a, const ZPoint *point, unsigned lane);
 

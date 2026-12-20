@@ -64,6 +64,12 @@ void z_extend(const ZDomain *d, Zp *v) {
   z_evaluate(d,v,Z_N);
 }
 
+int z_low_degree(const Zp coefficients[2*Z_K]) {
+  unsigned i;
+  for (i = Z_K; i < 2*Z_K; i++) if (coefficients[i]) return 0;
+  return 1;
+}
+
 /* All pairs of the blinded batch are available. Fold f(x), f(-x)
    to even(x^2) + coin * odd(x^2), then require a constant. */
 int z_fold(const ZDomain *d, Zp *v, const Zp *coin) {

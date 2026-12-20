@@ -104,6 +104,10 @@ static void zk_modes(char *c, char *hex, char *opening) {
   verify_id[6] = result;
   private_refusal(condition,NULL,1,"ZK_SIZE:");
   private_refusal(public_check,NULL,1,"ZK_SIZE:");
+  {
+    char *v3_com[] = {CLI,"verify-zk",file,table,hex,"--ptz3","--committed",result,src,c,dst,NULL};
+    private_refusal(v3_com,NULL,1,"ZK_SIZE:");
+  }
   need(!unlink(dst),"remove committed proof");
 
   binary_file(empty_in,"257\n",4);
@@ -138,24 +142,131 @@ static void zk_modes(char *c, char *hex, char *opening) {
   private_refusal(condition,NULL,1,"ZK_PREDICATE:");
   private_refusal(verify_id,NULL,1,"ZK_SIZE:");
   private_refusal(public_check,NULL,1,"ZK_SIZE:");
+  {
+    char *v3_pred[] = {CLI,"verify-zk",file,table,hex,"--ptz3","--predicate","prefix=00",src,c,dst,NULL};
+    private_refusal(v3_pred,NULL,1,"ZK_SIZE:");
+  }
   need(!unlink(dst),"remove predicate proof");
 }
 
-static void zk_inserted_modes(char *file, char *base, char *image, char *c,
-                              char *hex, char *opening) {
+static void zk3_modes(char *c, char *hex, char *opening) {
   char path[128], result[193];
-  char *prove[] = {CLI,"prove-zk",file,"duplicate","--committed",path,"--gguf",base,image,
+  char *file = "examples/lookup.lang", *table = "snapshot";
+  char *plain[] = {CLI,"prove-zk",file,table,"--ptz3","--public",src,c,"-o",dst,NULL};
+  char *check[] = {CLI,"verify-zk",file,table,hex,"--ptz3","--public","00ff",src,c,dst,NULL};
+  char *older[] = {CLI,"verify-zk",file,table,hex,"00ff",src,c,dst,NULL};
+  char *reader[] = {"build/zk-reader",src,c,hex,dst,"--ptz3",NULL,NULL,NULL};
+  char *prove[] = {CLI,"prove-zk",file,table,"--ptz3","--committed",path,src,c,"-o",dst,NULL};
+  char *verify_id[] = {CLI,"verify-zk",file,table,hex,"--ptz3","--committed",result,src,c,dst,NULL};
+  char *reveal[] = {CLI,"zk-open",file,table,result,NULL};
+  char *predicate[] = {CLI,"prove-zk",file,table,"--ptz3","--predicate","prefix=00",src,c,NULL};
+  char *condition[] = {CLI,"verify-zk",file,table,hex,"--ptz3","--predicate","prefix=00",src,c,dst,NULL};
+  char *late_commit[] = {CLI,"prove-zk",file,table,"--committed","--ptz3",src,c,"-o",dst,NULL};
+  char *dup_commit[] = {CLI,"prove-zk",file,table,"--ptz3","--committed","--ptz3",src,c,"-o",dst,NULL};
+  char *late_public[] = {CLI,"prove-zk",file,table,"--public","--ptz3",src,c,"-o",dst,NULL};
+  char *late_pred[] = {CLI,"prove-zk",file,table,"--predicate","--ptz3",src,c,NULL};
+  char *v_dup[] = {CLI,"verify-zk",file,table,hex,"--ptz3","--ptz3","--public","00ff",src,c,dst,NULL};
+  char *v_late_pub[] = {CLI,"verify-zk",file,table,hex,"--public","--ptz3","00ff",src,c,dst,NULL};
+  char *v_late_com[] = {CLI,"verify-zk",file,table,hex,"--committed","--ptz3",src,c,dst,NULL};
+  char *v_late_pred[] = {CLI,"verify-zk",file,table,hex,"--predicate","--ptz3",src,c,dst,NULL};
+  struct stat st;
+  snprintf(path,sizeof path,"%s/ptz3.opening",tmp);
+  plain[5] = "--ptz3";
+  private_refusal(plain,opening,2,"USAGE:");
+  plain[5] = "--public";
+  private_refusal(late_commit,opening,2,"USAGE:");
+  if (!access("--ptz3",F_OK)) {
+    verify(0,file,"prove-zk","must not create --ptz3 file");
+    need(!unlink("--ptz3"),"cleanup stray --ptz3");
+  }
+  if (!access(dst,F_OK)) {
+    verify(0,file,"prove-zk","must not create proof file");
+    need(!unlink(dst),"cleanup stray proof");
+  }
+  private_refusal(dup_commit,opening,2,"USAGE:");
+  if (!access("--ptz3",F_OK)) {
+    verify(0,file,"prove-zk","must not create --ptz3 file");
+    need(!unlink("--ptz3"),"cleanup stray --ptz3");
+  }
+  if (!access(dst,F_OK)) {
+    verify(0,file,"prove-zk","must not create proof file");
+    need(!unlink(dst),"cleanup stray proof");
+  }
+  private_refusal(late_public,opening,2,"USAGE:");
+  private_refusal(late_pred,opening,2,"USAGE:");
+  private_refusal(v_dup,NULL,2,"USAGE:");
+  private_refusal(v_late_pub,NULL,2,"USAGE:");
+  private_refusal(v_late_com,NULL,2,"USAGE:");
+  private_refusal(v_late_pred,NULL,2,"USAGE:");
+  need(!run_input(plain,opening) && !output_size && !*err,"PTZ3 public proof");
+  need(read_all(fopen(dst,"rb"),buf) == ZK3_PROOF_SIZE && !memcmp(buf,"PTZ\3",4),
+       "PTZ3 public frame");
+  verify(!run(check) && !strcmp(out,"ok\n") && !*err,file,check[1],"PTZ3 public");
+  verify(!run(reader) && !*err && strstr(out,"separate verifier checked PTZ3"),
+         file,"reader","PTZ3 separate link");
+  private_refusal(older,NULL,1,"ZK_SIZE:");
+  private_refusal(condition,NULL,1,"ZK_HEADER:");
+  need(!unlink(dst),"remove PTZ3 public proof");
+  need(!run_input(prove,opening) && !*err && output_size == 193,"PTZ3 result commitment");
+  memcpy(result,out,192);
+  result[192] = 0;
+  need(read_all(fopen(dst,"rb"),buf) == ZK3_COMMITTED_PROOF_SIZE &&
+       !memcmp(buf,"PTZ\3",4) && buf[296] == 1,"PTZ3 committed frame");
+  need(!stat(path,&st) && !(st.st_mode&077) &&
+       read_all(fopen(path,"rb"),buf) == 128,"private PTZ3 opening");
+  verify(!run_input(reveal,path) && !strcmp(out,"00ff\n") && !*err,file,"zk-open","PTZ3");
+  need(!unlink(path),"remove private PTZ3 opening");
+  verify(!run(verify_id) && !strcmp(out,"ok\n") && !*err,file,check[1],"PTZ3 committed");
+  {
+    char *old_com[] = {CLI,"verify-zk",file,table,hex,"--committed",result,src,c,dst,NULL};
+    private_refusal(old_com,NULL,1,"ZK_SIZE:");
+  }
+  reader[6] = "--committed";
+  reader[7] = result;
+  verify(!run(reader) && !*err && strstr(out,"separate verifier checked PTZ3"),
+         file,"reader","PTZ3 committed");
+  need(!unlink(dst),"remove PTZ3 committed proof");
+  need(!run_input(predicate,opening) && !*err && output_size == ZK3_PREDICATE_PROOF_SIZE &&
+       !memcmp(out,"PTZ\3",4) && out[296] == 2,"PTZ3 predicate on stdout");
+  binary_file(dst,out,output_size);
+  verify(!run(condition) && !strcmp(out,"ok\n") && !*err,file,check[1],"PTZ3 predicate");
+  {
+    char *old_pred[] = {CLI,"verify-zk",file,table,hex,"--predicate","prefix=00",src,c,dst,NULL};
+    private_refusal(old_pred,NULL,1,"ZK_SIZE:");
+  }
+  reader[6] = "--predicate";
+  reader[7] = "prefix=00";
+  verify(!run(reader) && !*err && strstr(out,"separate verifier checked PTZ3"),
+         file,"reader","PTZ3 predicate");
+  private_refusal(check,NULL,1,"ZK_HEADER:");
+  need(!unlink(dst),"remove PTZ3 predicate proof");
+}
+
+static void omit_ptz3(char **args) {
+  for (; *args; args++) *args = args[1];
+}
+
+static void zk_inserted_modes(char *file, char *base, char *image, char *c,
+                              char *hex, char *opening, int ptz3) {
+  char path[128], result[193];
+  const char *slot = ptz3 ? "PTZ\3\2\377\0\4" : "PTZ\2\2\377\0\4";
+  char *prove[] = {CLI,"prove-zk",file,"duplicate","--ptz3","--committed",path,"--gguf",base,image,
                    "1","cases",src,c,"255","duplicate",src,c,"-o",dst,NULL};
-  char *check[] = {CLI,"verify-zk",file,"duplicate",hex,"--committed",result,"--gguf",
+  char *check[] = {CLI,"verify-zk",file,"duplicate",hex,"--ptz3","--committed",result,"--gguf",
                    base,image,"1","cases",src,c,"255","duplicate",src,c,dst,NULL};
   char *open_id[] = {CLI,"zk-open",file,"duplicate",result,NULL};
-  char *packed[] = {CLI,"verify-zk",file,"duplicate",hex,"--committed",result,src,c,dst,NULL};
+  char *packed[] = {CLI,"verify-zk",file,"duplicate",hex,"--ptz3","--committed",result,src,c,dst,NULL};
+  if (!ptz3) {
+    omit_ptz3(prove+4);
+    omit_ptz3(check+5);
+    omit_ptz3(packed+5);
+  }
   snprintf(path,sizeof path,"%s/route.opening",tmp);
   need(!run_input(prove,opening) && !*err && output_size == 193,"routed output commitment");
   memcpy(result,out,192);
   result[192] = 0;
-  need(read_all(fopen(dst,"rb"),buf) == ZK_COMMITTED_PROOF_SIZE &&
-       !memcmp(buf,"PTZ\2\2\377\0\4",8),"committed slot");
+  need(read_all(fopen(dst,"rb"),buf) == (ptz3 ? ZK3_COMMITTED_PROOF_SIZE : ZK_COMMITTED_PROOF_SIZE) &&
+       !memcmp(buf,slot,8) && buf[296] == 1,"committed slot");
   verify(!run_input(open_id,path) && !strcmp(out,"00ff\n") && !*err,file,"zk-open","routed");
   need(!unlink(path),"remove routed result opening");
   verify(!run(check) && !strcmp(out,"ok\n") && !*err,file,check[1],"committed route");
@@ -165,14 +276,14 @@ static void zk_inserted_modes(char *file, char *base, char *image, char *c,
   check[3] = "duplicate";
   need(!unlink(dst),"remove routed committed proof");
 
-  prove[4] = check[5] = packed[5] = "--predicate";
-  prove[5] = check[6] = packed[6] = "one-of=empty,00ff";
+  prove[4+ptz3] = check[5+ptz3] = packed[5+ptz3] = "--predicate";
+  prove[5+ptz3] = check[6+ptz3] = packed[6+ptz3] = "one-of=empty,00ff";
   need(!run_input(prove,opening) && !output_size && !*err,"predicate to file");
-  need(read_all(fopen(dst,"rb"),buf) == ZK_PREDICATE_PROOF_SIZE &&
-       !memcmp(buf,"PTZ\2\2\377\0\4",8),"predicate slot");
+  need(read_all(fopen(dst,"rb"),buf) == (ptz3 ? ZK3_PREDICATE_PROOF_SIZE : ZK_PREDICATE_PROOF_SIZE) &&
+       !memcmp(buf,slot,8) && buf[296] == 2,"predicate slot");
   verify(!run(check) && !strcmp(out,"ok\n") && !*err,file,check[1],"predicate route");
   private_refusal(packed,NULL,1,"ZK_HEADER:");
-  check[14] = "254";
+  check[14+ptz3] = "254";
   private_refusal(check,NULL,1,"ZK_ROUTE:");
 }
 
@@ -208,7 +319,26 @@ static void zk_inserted(char *c, char *hex, char *opening) {
   need(!unlink(dst),"remove PTZ1");
   bytes[f.data] ^= 1;
   binary_file(base,bytes,f.size);
-  zk_inserted_modes(file,base,image,c,hex,opening);
+  zk_inserted_modes(file,base,image,c,hex,opening,0);
+  {
+    char *p3[] = {CLI,"prove-zk",file,"duplicate","--ptz3","--gguf",base,image,
+                  "1","cases",src,c,"255","duplicate",src,c,NULL};
+    char *v3[] = {CLI,"verify-zk",file,"duplicate",hex,"--ptz3","00ff","--gguf",base,image,
+                  "1","cases",src,c,"255","duplicate",src,c,dst,NULL};
+    private_refusal(v3,NULL,1,"ZK_SIZE:");
+    need(!unlink(dst),"remove routed PTZ2 predicate");
+    zk_inserted_modes(file,base,image,c,hex,opening,1);
+    private_refusal(v3,NULL,1,"ZK_HEADER:");
+    need(!run_input(p3,opening) && !*err && output_size == ZK3_PROOF_SIZE &&
+         !memcmp(out,"PTZ\3\2\377\0\4",8),"PTZ3 routed proof");
+    binary_file(dst,out,output_size);
+    verify(!run(v3) && !strcmp(out,"ok\n") && !*err,file,v3[1],"PTZ3 routed");
+    v3[3] = "cases";
+    private_refusal(v3,NULL,1,"ZK_HEADER:");
+    v3[3] = "duplicate";
+    v3[14] = "254";
+    private_refusal(v3,NULL,1,"ZK_ROUTE:");
+  }
   need(!unlink(dst) && !unlink(image) && !unlink(base),"remove routed proof and images");
 }
 
@@ -223,6 +353,7 @@ static void zk_cli(void) {
   char *leak[] = {CLI,"prove-zk",file,"snapshot","513",src,c,NULL};
   char *laws[] = {CLI,"check","--json","examples/private.lang",NULL};
   char *fmt[] = {CLI,"fmt","--check","examples/private.lang",NULL};
+  char *golden_private[] = {CLI,"build","examples/private.lang",NULL};
   unsigned start = cases, bad = failures;
   struct stat st;
   char secret[67] = {0};
@@ -233,6 +364,9 @@ static void zk_cli(void) {
          strstr(out,"\"parsed\":8,\"typed\":8,\"laws_discharged\":2"),
          laws[3],"check","S13 indexed output laws");
   verify(!run(fmt) && !*err && !output_size,fmt[3],"fmt","canonical");
+  read_all(fopen("test/json/private.json","rb"),buf);
+  verify(!run(golden_private) && !*err && !strcmp(out,buf),
+         golden_private[2],"build","test/json/private.json");
   need(!run(weights) && !output_size && !*err,"S13 PTW");
   need(!run(cert) && !output_size && !*err,"S13 PTC");
   binary_file(input,"0513\n",5);
@@ -279,7 +413,12 @@ static void zk_cli(void) {
   binary_file(dst,buf,ZK_PROOF_SIZE+1);
   private_refusal(check,NULL,1,"ZK_SIZE:");
   binary_file(dst,buf,ZK_PROOF_SIZE);
+  {
+    char *v3_pub[] = {CLI,"verify-zk",file,"snapshot",hex,"--ptz3","--public","00ff",src,c,dst,NULL};
+    private_refusal(v3_pub,NULL,1,"ZK_SIZE:");
+  }
   zk_modes(c,hex,opening);
+  zk3_modes(c,hex,opening);
   zk_inserted(c,hex,opening);
   need(!unlink(opening) && !unlink(input) && !unlink(c) && !unlink(src),"S13 remove inputs");
   printf("S13 CLI %u commands, %u failures\n",cases-start,failures-bad);

@@ -19,7 +19,7 @@ static void read_exact(const char *name, void *p, size_t size) {
 
 int main(int argc, char **argv) {
 #ifdef PETITION_ZK_READER
-  static uint8_t proof[ZK_COMMITTED_PROOF_SIZE];
+  static uint8_t proof[ZK3_COMMITTED_PROOF_SIZE];
   ZkClaim expected = {0};
   uint8_t spent[8], zero[8] = {0};
 #else
@@ -35,7 +35,9 @@ int main(int argc, char **argv) {
   StarkTarget *t = &target.as.packed;
   uint8_t w[5559], c[236];
 #ifdef PETITION_ZK_READER
-  need(argc == 5 || argc == 7,"PTW PTC input proof [mode claim]");
+  int ptz3 = argc > 5 && !strcmp(argv[5],"--ptz3");
+  int mode = 5+ptz3;
+  need(argc == mode || argc == mode+2,"PTW PTC input proof [--ptz3] [mode claim]");
 #else
   need(argc == 5,"PTW PTC commitment proof");
 #endif
@@ -53,23 +55,27 @@ int main(int argc, char **argv) {
   t->certificate = c;
   t->nc = sizeof c;
 #ifdef PETITION_ZK_READER
-  if (argc == 5) {
+  if (argc == mode) {
+    size_t n = ptz3 ? ZK3_PROOF_SIZE : ZK_PROOF_SIZE;
     expected.output.length = 2;
     expected.output.bytes[1] = 255;
-    read_exact(argv[4],proof,ZK_PROOF_SIZE);
-    need(zk_verify(&target,&expected,proof,ZK_PROOF_SIZE) == ZK_OK,"proof");
-    proof[ZK_PROOF_SIZE-1] ^= 1;
-    need(zk_verify(&target,&expected,proof,ZK_PROOF_SIZE) == ZK_ROOT,"path");
-  } else if (!strcmp(argv[5],"--committed")) {
+    read_exact(argv[4],proof,n);
+    need((ptz3 ? zk3_verify : zk_verify)(&target,&expected,proof,n) == ZK_OK,"proof");
+    proof[n-1] ^= 1;
+    need((ptz3 ? zk3_verify : zk_verify)(&target,&expected,proof,n) == ZK_ROOT,"path");
+  } else if (!strcmp(argv[mode],"--committed")) {
     ZkCommittedClaim hidden;
+    size_t n = ptz3 ? ZK3_COMMITTED_PROOF_SIZE : ZK_COMMITTED_PROOF_SIZE;
     hidden.input = expected.input;
-    need(strlen(argv[6]) == 192 &&
-         lookup_hex((const uint8_t *)argv[6],192,hidden.output.bytes,96),"result commitment");
-    read_exact(argv[4],proof,ZK_COMMITTED_PROOF_SIZE);
-    need(zk_verify_committed(&target,&hidden,proof,sizeof proof) == ZK_OK,"committed");
-    proof[sizeof proof-1] ^= 1;
-    need(zk_verify_committed(&target,&hidden,proof,sizeof proof) == ZK_ROOT,"committed path");
-  } else if (!strcmp(argv[5],"--open")) {
+    need(strlen(argv[mode+1]) == 192 &&
+         lookup_hex((const uint8_t *)argv[mode+1],192,hidden.output.bytes,96),"result commitment");
+    read_exact(argv[4],proof,n);
+    need((ptz3 ? zk3_verify_committed : zk_verify_committed)(&target,&hidden,proof,n) == ZK_OK,
+         "committed");
+    proof[n-1] ^= 1;
+    need((ptz3 ? zk3_verify_committed : zk_verify_committed)(&target,&hidden,proof,n) == ZK_ROOT,
+         "committed path");
+  } else if (!ptz3 && !strcmp(argv[5],"--open")) {
     ZkOutputCommitment out_id;
     ZkOutputOpening out_open;
     LookupOutput revealed;
@@ -84,19 +90,23 @@ int main(int argc, char **argv) {
     zk_forget(&revealed,sizeof revealed);
   } else {
     ZkPredicateClaim limited;
+    size_t n = ptz3 ? ZK3_PREDICATE_PROOF_SIZE : ZK_PREDICATE_PROOF_SIZE;
     limited.input = expected.input;
-    need(!strcmp(argv[5],"--predicate") &&
-         zk_parse_predicate(argv[6],&limited.predicate) == ZK_OK,"predicate");
-    read_exact(argv[4],proof,ZK_PREDICATE_PROOF_SIZE);
-    need(zk_verify_predicate(&target,&limited,proof,ZK_PREDICATE_PROOF_SIZE) == ZK_OK,"predicate");
-    proof[ZK_PREDICATE_PROOF_SIZE-1] ^= 1;
-    need(zk_verify_predicate(&target,&limited,proof,ZK_PREDICATE_PROOF_SIZE) == ZK_ROOT,"predicate path");
+    need(!strcmp(argv[mode],"--predicate") &&
+         zk_parse_predicate(argv[mode+1],&limited.predicate) == ZK_OK,"predicate");
+    read_exact(argv[4],proof,n);
+    need((ptz3 ? zk3_verify_predicate : zk_verify_predicate)(&target,&limited,proof,n) == ZK_OK,
+         "predicate");
+    proof[n-1] ^= 1;
+    need((ptz3 ? zk3_verify_predicate : zk_verify_predicate)(&target,&limited,proof,n) == ZK_ROOT,
+         "predicate path");
   }
   /* The verifier link owns zk_forget. It needs no prover file. */
   memset(spent,0xa5,sizeof spent);
   zk_forget(spent,sizeof spent);
   need(!memcmp(spent,zero,sizeof spent),"forget");
-  puts(argc == 5 ? "S13 separate verifier checked PTZ1 and refused a changed path" :
+  puts(ptz3 ? "separate verifier checked PTZ3 and refused a changed path" :
+       argc == 5 ? "S13 separate verifier checked PTZ1 and refused a changed path" :
                    "S13 separate verifier checked PTZ2 and refused a changed path");
 #else
   expected.output.length = 2;

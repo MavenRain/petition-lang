@@ -120,9 +120,35 @@ static void arithmetic(void) {
 
 #include "stark_hash_oracle.h"
 
+static void reference_xof(uint8_t *out, size_t n, unsigned tag,
+                          const uint8_t *a, size_t na, const uint8_t *b, size_t nb) {
+  uint64_t state[25] = {0};
+  uint8_t message[384] = {0};
+  size_t end = 13+na+nb, size = end+96-end%96, i;
+  TEST(size <= sizeof message);
+  memcpy(message,"PTS\1",4);
+  message[4] = (uint8_t)tag;
+  ref_size(message+5,na);
+  if (na) memcpy(message+9,a,na);
+  ref_size(message+9+na,nb);
+  if (nb) memcpy(message+13+na,b,nb);
+  message[end] = 1;
+  message[size-1] |= 128;
+  for (i = 0; i < size; i++) {
+    state[(i%96)/8] ^= (uint64_t)message[i]<<(8*(i%8));
+    if (i%96 == 95) reference_permute(state);
+  }
+  for (i = 0; i < n; i++) {
+    if (i && !(i%96)) reference_permute(state);
+    out[i] = (uint8_t)(state[(i%96)/8]>>(8*(i%8)));
+  }
+}
+
 static void hashing(void) {
   static const unsigned sizes[] = {0,1,8,81,82,83,84,94,95,96,97,178,179,180,300};
-  uint8_t input[300], expected[96];
+  static const unsigned xof_in[] = {0,82,83,84,178,179,180};
+  static const unsigned xof_out[] = {0,1,95,96,97,112,192,193};
+  uint8_t input[300], expected[96], xof_exp[194], xof_act[194];
   uint64_t lanes[25] = {0};
   StarkDigest actual, alternate;
   unsigned i, j;
@@ -144,6 +170,28 @@ static void hashing(void) {
       }
     }
   }
+  for (i = 0; i < sizeof xof_in/sizeof xof_in[0]; i++) {
+    unsigned n = xof_in[i], k = n/2;
+    for (j = 0; j < sizeof xof_out/sizeof xof_out[0]; j++) {
+      unsigned m = xof_out[j];
+      memset(xof_act,0xa5,sizeof xof_act);
+      reference_xof(xof_exp,m,48,input,k,input+k,n-k);
+      sp_xof(xof_act,m,48,input,k,input+k,n-k);
+      TEST((!m || !memcmp(xof_act,xof_exp,m)) && xof_act[m] == 0xa5);
+      memset(xof_act,0xa5,sizeof xof_act);
+      reference_xof(xof_exp,m,49,input,n,NULL,0);
+      sp_xof(xof_act,m,49,input,n,NULL,0);
+      TEST((!m || !memcmp(xof_act,xof_exp,m)) && xof_act[m] == 0xa5);
+      memset(xof_act,0xa5,sizeof xof_act);
+      reference_xof(xof_exp,m,50,NULL,0,input,n);
+      sp_xof(xof_act,m,50,NULL,0,input,n);
+      TEST((!m || !memcmp(xof_act,xof_exp,m)) && xof_act[m] == 0xa5);
+    }
+  }
+  memset(xof_act,0xa5,sizeof xof_act);
+  reference_xof(xof_exp,112,51,NULL,0,NULL,0);
+  sp_xof(xof_act,112,51,NULL,0,NULL,0);
+  TEST(!memcmp(xof_act,xof_exp,112) && xof_act[112] == 0xa5);
 }
 
 int main(void) {

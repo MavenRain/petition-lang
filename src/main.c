@@ -59,6 +59,7 @@ typedef struct {
   const char *out_path; /* NULL: stdout */
 #ifdef PETITION_STORE
   enum { PUBLIC_OUTPUT, COMMITTED_OUTPUT, PREDICATE_ONLY } disclosure;
+  int ptz3;
   const char *disclosure_arg;
   int target_offset;
 #endif
@@ -112,11 +113,11 @@ static int usage(FILE *err) {
         "       langc prove-forward PROG TABLE TOKEN TARGET [-o NEW]\n"
         "       langc verify-forward PROG TABLE COMMITMENT OUTPUTHEX TARGET PROOF\n"
         "       langc zk-commit PROG TABLE -o NEW_PRIVATE < TOKEN_FILE\n"
-        "       langc prove-zk PROG TABLE [--public | --predicate SPEC] TARGET [-o NEW] < PRIVATE\n"
-        "       langc prove-zk PROG TABLE --committed NEW_OPENING TARGET -o NEW < PRIVATE\n"
-        "       langc verify-zk PROG TABLE INPUT [--public] OUTPUTHEX TARGET PROOF\n"
-        "       langc verify-zk PROG TABLE INPUT --committed OUTPUT_ID TARGET PROOF\n"
-        "       langc verify-zk PROG TABLE INPUT --predicate SPEC TARGET PROOF\n"
+        "       langc prove-zk PROG TABLE [--ptz3] [--public | --predicate SPEC] TARGET [-o NEW] < PRIVATE\n"
+        "       langc prove-zk PROG TABLE [--ptz3] --committed NEW_OPENING TARGET -o NEW < PRIVATE\n"
+        "       langc verify-zk PROG TABLE INPUT [--ptz3] [--public] OUTPUTHEX TARGET PROOF\n"
+        "       langc verify-zk PROG TABLE INPUT [--ptz3] --committed OUTPUT_ID TARGET PROOF\n"
+        "       langc verify-zk PROG TABLE INPUT [--ptz3] --predicate SPEC TARGET PROOF\n"
         "       langc zk-open PROG TABLE OUTPUT_ID < OPENING\n"
         "       TARGET is PTW PTC or --gguf BASE FILE ID TABLE PTW PTC [...]\n"
         "       langc gguf PROG BASE -o NEW ID TABLE PTW PTC [...]\n"
@@ -216,6 +217,12 @@ static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
       int start = 5+verify, count;
       if (opt->command == CMD_PROVE_ZK || opt->command == CMD_VERIFY_ZK) {
         start = 4+verify;
+        if (start < argc && !strcmp(argv[start],"--ptz3")) {
+          opt->ptz3 = 1;
+          start++;
+          if (start < argc && !strcmp(argv[start],"--ptz3"))
+            return diag_fail(diag,"USAGE",NULL,"select --ptz3 only once");
+        }
         if (argc <= start) return diag_fail(diag,"USAGE",NULL,"supply a disclosure and target");
         if (!strcmp(argv[start],"--committed")) {
           opt->disclosure = COMMITTED_OUTPUT;
@@ -226,8 +233,14 @@ static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
         } else if (!strcmp(argv[start],"--public")) start++;
         if (verify || opt->disclosure != PUBLIC_OUTPUT) {
           if (argc <= start) return diag_fail(diag,"USAGE",NULL,"missing disclosure argument");
+          if (!strcmp(argv[start],"--ptz3") || !strcmp(argv[start],"--public") ||
+              !strcmp(argv[start],"--committed") || !strcmp(argv[start],"--predicate") ||
+              !strcmp(argv[start],"--gguf") || !strcmp(argv[start],"-o"))
+            return diag_fail(diag,"USAGE",NULL,"place --ptz3 before the disclosure and supply its argument");
           opt->disclosure_arg = argv[start++];
         }
+        if (start < argc && !strcmp(argv[start],"--ptz3"))
+          return diag_fail(diag,"USAGE",NULL,"place --ptz3 before the disclosure");
       }
       if (!verify && argc >= start+4 && !strcmp(argv[argc-2],"-o")) {
         opt->out_path = argv[argc-1];
@@ -573,15 +586,32 @@ typedef union {
   ZkProof public_output;
   ZkCommittedProof committed;
   ZkPredicateProof predicate;
+  Zk3Proof public3;
+  Zk3CommittedProof committed3;
+  Zk3PredicateProof predicate3;
 } PrivateProof;
+
+/* Choose the buffer from the caller's options before reading any proof. */
+static uint8_t *private_frame(const Options *opt, PrivateProof *proof, size_t *n) {
+  if (opt->disclosure == COMMITTED_OUTPUT) {
+    *n = opt->ptz3 ? sizeof proof->committed3.bytes : sizeof proof->committed.bytes;
+    return opt->ptz3 ? proof->committed3.bytes : proof->committed.bytes;
+  }
+  if (opt->disclosure == PREDICATE_ONLY) {
+    *n = opt->ptz3 ? sizeof proof->predicate3.bytes : sizeof proof->predicate.bytes;
+    return opt->ptz3 ? proof->predicate3.bytes : proof->predicate.bytes;
+  }
+  *n = opt->ptz3 ? sizeof proof->public3.bytes : sizeof proof->public_output.bytes;
+  return opt->ptz3 ? proof->public3.bytes : proof->public_output.bytes;
+}
 
 /* Only remove paths that this call created. The public output ID goes
    to stdout after both owner-only files have been written. */
-static int publish_committed(const Options *opt, const ZkCommittedProof *proof,
+static int publish_committed(const Options *opt, const uint8_t *bytes, size_t size,
                              const ZkOutputOpening *opening, const ZkOutputCommitment *id,
                              Diag *diag) {
   int status;
-  if (!publish(opt->out_path,proof->bytes,sizeof proof->bytes,diag)) return 2;
+  if (!publish(opt->out_path,bytes,size,diag)) return 2;
   if (!publish(opt->disclosure_arg,opening->bytes,sizeof opening->bytes,diag)) {
     unlink(opt->out_path);
     return 2;
@@ -602,6 +632,8 @@ static int private_prove(const Options *opt, const ForwardTarget *target,
   ZkOutputCommitment id;
   ZkPredicate predicate;
   ZkError e = ZK_INPUT;
+  size_t n;
+  uint8_t *bytes = private_frame(opt,proof,&n);
   int status;
   if (opt->disclosure == PREDICATE_ONLY &&
       zk_parse_predicate(opt->disclosure_arg,&predicate) != ZK_OK)
@@ -609,26 +641,27 @@ static int private_prove(const Options *opt, const ForwardTarget *target,
   if (private_bytes(secret.bytes,sizeof secret.bytes)) {
     switch (opt->disclosure) {
       case PUBLIC_OUTPUT:
-        e = zk_prove(target,&secret,&proof->public_output);
+        e = opt->ptz3 ? zk3_prove(target,&secret,&proof->public3)
+                      : zk_prove(target,&secret,&proof->public_output);
         break;
       case COMMITTED_OUTPUT:
-        e = zk_prove_committed(target,&secret,&opening,&id,&proof->committed);
+        e = opt->ptz3 ? zk3_prove_committed(target,&secret,&opening,&id,&proof->committed3)
+                      : zk_prove_committed(target,&secret,&opening,&id,&proof->committed);
         break;
       case PREDICATE_ONLY:
-        e = zk_prove_predicate(target,&secret,&predicate,&proof->predicate);
+        e = opt->ptz3 ? zk3_prove_predicate(target,&secret,&predicate,&proof->predicate3)
+                      : zk_prove_predicate(target,&secret,&predicate,&proof->predicate);
         break;
     }
   }
   zk_forget(&secret,sizeof secret);
   if (e != ZK_OK) return zk_error(opt,diag,e);
   if (opt->disclosure == COMMITTED_OUTPUT) {
-    status = publish_committed(opt,&proof->committed,&opening,&id,diag);
+    status = publish_committed(opt,bytes,n,&opening,&id,diag);
     zk_forget(&opening,sizeof opening);
     return status;
   }
-  if (opt->disclosure == PREDICATE_ONLY)
-    return publish(opt->out_path,proof->predicate.bytes,ZK_PREDICATE_PROOF_SIZE,diag) ? 0 : 2;
-  return publish(opt->out_path,proof->public_output.bytes,ZK_PROOF_SIZE,diag) ? 0 : 2;
+  return publish(opt->out_path,bytes,n,diag) ? 0 : 2;
 }
 
 static int private_verify(const Options *opt, const ForwardTarget *target,
@@ -640,35 +673,31 @@ static int private_verify(const Options *opt, const ForwardTarget *target,
   ZkPredicateClaim limited;
   GgufError error;
   size_t n;
-  uint8_t *bytes;
+  uint8_t *bytes = private_frame(opt,proof,&n);
   ZkError e;
   if (!digest_arg(opt->args[0],plain.input.bytes)) return zk_error(opt,diag,ZK_INPUT);
   if (opt->disclosure == COMMITTED_OUTPUT) {
     hidden.input = plain.input;
     if (!digest_arg(arg,hidden.output.bytes)) return zk_error(opt,diag,ZK_OPENING);
-    n = sizeof proof->committed.bytes;
-    bytes = proof->committed.bytes;
   } else if (opt->disclosure == PREDICATE_ONLY) {
     limited.input = plain.input;
     if (zk_parse_predicate(arg,&limited.predicate) != ZK_OK) return zk_error(opt,diag,ZK_PREDICATE);
-    n = sizeof proof->predicate.bytes;
-    bytes = proof->predicate.bytes;
   } else {
     size_t length = strlen(arg);
     if (!lookup_hex((const uint8_t *)arg,length,plain.output.bytes,LOOKUP_BOUND))
       return zk_error(opt,diag,ZK_OUTPUT);
     plain.output.length = (uint8_t)(length/2);
-    n = sizeof proof->public_output.bytes;
-    bytes = proof->public_output.bytes;
   }
   if (!gguf_read_pair(path,bytes,n,&error)) {
     if (!strcmp(error.code,"W_SIZE")) return zk_error(opt,diag,ZK_SIZE);
     diag_fail(diag,"IO",opt->entry,"cannot read the private execution proof");
     return 2;
   }
-  if (opt->disclosure == COMMITTED_OUTPUT) e = zk_verify_committed(target,&hidden,bytes,n);
-  else if (opt->disclosure == PREDICATE_ONLY) e = zk_verify_predicate(target,&limited,bytes,n);
-  else e = zk_verify(target,&plain,bytes,n);
+  if (opt->disclosure == COMMITTED_OUTPUT)
+    e = (opt->ptz3 ? zk3_verify_committed : zk_verify_committed)(target,&hidden,bytes,n);
+  else if (opt->disclosure == PREDICATE_ONLY)
+    e = (opt->ptz3 ? zk3_verify_predicate : zk_verify_predicate)(target,&limited,bytes,n);
+  else e = (opt->ptz3 ? zk3_verify : zk_verify)(target,&plain,bytes,n);
   if (e != ZK_OK) return zk_error(opt,diag,e);
   return write_output(NULL,"ok\n",3,diag) ? 0 : 2;
 }
