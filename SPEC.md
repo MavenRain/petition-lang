@@ -617,21 +617,35 @@ disclose the input. PTF1 also opens the intermediate values.
 
 ### S13 zero-knowledge execution
 
-Use [PTZ version 1](docs/ZERO-KNOWLEDGE.md) for the private
+Use [PTZ](docs/ZERO-KNOWLEDGE.md) for the private
 selection of an S6 input. Check every public address through
 stop using the S7 integer reader. Bind the whole target and, for
 an insertion, the same GGUF files, request, route and slot as
-PTF1. Keep the program, table, output length and bytes public.
+PTF1. Keep the program, table and target public.
 Supply an independent expected commitment to the selected token
 and a fresh 64-byte private nonce. The prover alone receives the
 opening. Never use the public PTS1 token digest for this relation.
 
+The verifier supplies the mode and claim independently. Preserve
+PTZ1 for a public length and exact result. PTZ2 has two modes.
+
+- For committed output, bind the length and padded result to the
+  program using a separate fresh 64-byte nonce. Prove both openings
+  with the same selector. Release the private result opening only
+  to an authorized recipient.
+- For predicate-only output, prove that the selected result passes
+  the exact public condition. Apply it to bytes, including empty
+  results. Equal results must have equal eligibility.
+
+Keep each mode's file size independent of the selected length.
+Neither PTZ2 mode includes the result or its length in the clear.
+An exact output or condition may identify a unique row.
+
 Require exactly one eligible selector and bind its token to the
 commitment inside the proof. Use the [masked STARK with FRI](docs/ZERO-KNOWLEDGE.md#protocol)
 with 24 batches, a disjoint evaluation coset, fresh blindings
-and 2,048 salted openings. Keep PTS1 and PTF1 unchanged. PTZ1
+and 2,048 salted openings. Keep PTS1 and PTF1 unchanged. PTZ
 has its own field, frame and [error analysis](docs/ZERO-KNOWLEDGE.md#ideal-soundness).
-An output with only one matching address reveals the choice.
 Distinguish the ideal oracle result from a security claim for
 the noninteractive implementation.
 
@@ -801,8 +815,8 @@ The confirmed readings have the following effects.
   needed to check the selected real base.
 - O5. PTS1 checks a public machine run. PTF1 checks a public
   integer forward pass for one profile 1 block. Keep the
-  192-bit target for the broader analysis. PTZ1 adds private
-  input masking for this bounded relation. A concrete quantum
+  192-bit target for the broader analysis. PTZ masks the input
+  and offers three result disclosures. A concrete quantum
   security proof remains open. The full-opening results do
   not cover sampled checks.
 - O6. The [S11 fixture](docs/SERVICE.md) selects a test provider

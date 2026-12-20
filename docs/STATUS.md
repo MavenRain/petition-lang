@@ -1,7 +1,8 @@
 # petition-lang status
 
-S13 adds [PTZ1](ZERO-KNOWLEDGE.md) for a private address and
-public output. See the [checks](VALIDATION.md#s13-checks) and
+S13 supports a private address with [three disclosure modes](ZERO-KNOWLEDGE.md).
+PTZ1 publishes the result. PTZ2 proves a result commitment or
+a predicate. See the [checks](VALIDATION.md#s13-checks) and
 [security limits](ZERO-KNOWLEDGE.md#security-boundary).
 
 S12 adds the [integer forward proof](FORWARD.md) and
@@ -24,7 +25,8 @@ boundary for other architectures.
   the program and all reachable profile 1 outputs using the
   existing certificate reader. It accepts standalone pairs and
   checked GGUF routes. The [example](../examples/private.lang)
-  has two choices with the same public result.
+  has two choices with the same result. A recipient can open
+  the committed result separately without the input opening.
 
 - The [forward verifier](../src/forward_verify.c) checks all
   integer rows, the field equations, quotient, nine ordered
@@ -182,9 +184,9 @@ specified public machine relation. The 1,399,240-byte PTF1
 proof discloses the token, output and integer intermediates.
 It covers hard SiLU, integer RMS and causal hard attention.
 It gives no result for softmax, smooth SiLU, other precision
-or execution across blocks. PTZ1 has a different statement.
-It masks the selected address and nonce. The public table and
-output may identify a unique row. Timing and local storage are
+or execution across blocks. PTZ masks the selected address and
+nonce. The public table and output or predicate may identify
+a unique row. Timing and local storage are
 outside the proof. The concrete 192-bit target remains open.
 
 No endpoint is deployed. Live requests and paid

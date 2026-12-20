@@ -98,6 +98,8 @@ Use the [PTF1 commands](docs/FORWARD.md#commands) for the
 integer calculation. PTF1 also discloses the intermediate values.
 
 For a private selection try [private.lang](examples/private.lang)
-and the [PTZ1 commands](docs/ZERO-KNOWLEDGE.md#commands). Keep the
-opening private. Supply the expected commitment and output to the
-verifier independently. The table and output remain public.
+and the [proof commands](docs/ZERO-KNOWLEDGE.md#commands). Keep
+the input opening private. Agree on the input commitment and
+mode independently. Use `--public` for exact output, `--committed`
+for a hidden output with a separate opening or `--predicate` for
+a condition alone. The table and target remain public.

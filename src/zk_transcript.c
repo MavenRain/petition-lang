@@ -1,6 +1,19 @@
-/* Fixed-length PTZ1 messages. Separate the input hash, ordered trees,
+/* Fixed-length PTZ messages. Separate the input hash, ordered trees,
    two rounds of Fiat-Shamir and the final query stream. */
 #include "zk_internal.h"
+
+ZLayout z_layout(ZMode mode) {
+  ZLayout shape;
+  shape.roots = mode == Z_PUBLIC ? Z_ROOTS : Z_HEADER2;
+  shape.reply = shape.roots+Z_Q*STARK_DIGEST;
+  shape.open = shape.reply+Z_LANES*Z_STRIDE;
+  shape.width = mode == Z_COMMITTED ? Z_WIDE : Z_WIDTH;
+  shape.cols = shape.width+2*Z_LANES;
+  shape.leaf = Z_SALT+4*shape.cols;
+  shape.path = shape.leaf+4*STARK_DIGEST;
+  shape.size = shape.open+Z_Q*shape.path;
+  return shape;
+}
 
 /* The prover and the separate verifier both link this file. The
    volatile pointer keeps each store. */
@@ -32,22 +45,23 @@ void z_write(uint8_t *p, const Zp *v, unsigned n) {
   for (i = 0; i < n; i++) z_store(p+4*i,v[i]);
 }
 
-void z_leaf(StarkDigest *out, unsigned index, const uint8_t *leaf) {
+void z_leaf(StarkDigest *out, unsigned index, const uint8_t *leaf, const ZLayout *shape) {
   uint8_t pos[4];
   z_store(pos,index);
-  sp_hash(out,Z_LEAF,pos,4,leaf,Z_LEAF_SIZE);
+  sp_hash(out,Z_LEAF,pos,4,leaf,shape->leaf);
 }
 
 void z_node(StarkDigest *out, const StarkDigest *left, const StarkDigest *right) {
   sp_hash(out,Z_NODE,left->bytes,STARK_DIGEST,right->bytes,STARK_DIGEST);
 }
 
-void z_seed(StarkDigest *out, const uint8_t *proof) {
-  sp_hash(out,Z_STATEMENT,proof,Z_ROOTS,proof+Z_ROOTS,Z_REPLY-Z_ROOTS);
+void z_seed(StarkDigest *out, const uint8_t *proof, const ZLayout *shape) {
+  sp_hash(out,Z_STATEMENT,proof,shape->roots,proof+shape->roots,shape->reply-shape->roots);
 }
 
-void z_response(StarkDigest *out, const StarkDigest *seed, const uint8_t *proof) {
-  sp_hash(out,Z_RESPONSE,seed->bytes,STARK_DIGEST,proof+Z_REPLY,Z_OPEN-Z_REPLY);
+void z_response(StarkDigest *out, const StarkDigest *seed,
+                const uint8_t *proof, const ZLayout *shape) {
+  sp_hash(out,Z_RESPONSE,seed->bytes,STARK_DIGEST,proof+shape->reply,shape->open-shape->reply);
 }
 
 void z_coins(ZCoins *c, const StarkDigest *seed, unsigned tag, unsigned lane) {

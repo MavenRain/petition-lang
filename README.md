@@ -7,12 +7,12 @@ For a codebase `r`, `issuesOf r` returns a value of type `Issues r`.
 gives `err wrongRepo`. All checks use local bytes. A link gives no
 evidence of existence, access or service state.
 
-**S13** adds an experimental [zero-knowledge proof](docs/ZERO-KNOWLEDGE.md)
-for a private lookup. In the [example](examples/private.lang), two
-addresses return `00ff`. The verifier checks the committed choice
-without receiving its token. The table, target and output stay
-public. A unique output can identify the address. The concrete
-192-bit post-quantum goal remains open.
+**S13** adds three [zero-knowledge disclosure modes](docs/ZERO-KNOWLEDGE.md)
+for a private lookup. Publish the bytes, commit to the result for
+later opening, or prove a condition such as `nonempty`. The table,
+target and input commitment stay public. An exact result or a narrow
+condition can identify the address. The proofs are experimental.
+The concrete 192-bit post-quantum goal remains open.
 
 S12 adds a [public integer forward proof](docs/FORWARD.md).
 It covers the added profile 1 block from the first address
@@ -75,7 +75,7 @@ and [host probes](probe/CAPABILITY.md).
 | Compile a table and check its certificate | Use the [standalone commands](#check-standalone-weights). |
 | Prove and verify a machine trace | Use the [proof commands](docs/STARK.md#commands) with a checked pair. |
 | Prove the integer layer at one address | Run `make check-forward`. See the [PTF1 commands](docs/FORWARD.md#commands) for packed and inserted weights. |
-| Prove a private lookup | Run `make check-zk`. Use the [PTZ1 commands](docs/ZERO-KNOWLEDGE.md#commands) with a fresh private opening. |
+| Prove a private lookup | Run `make check-zk`. Choose a [disclosure mode](docs/ZERO-KNOWLEDGE.md#commands) and a fresh input commitment. |
 
 ## Try the sample
 

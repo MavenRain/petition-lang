@@ -1,4 +1,4 @@
-/* PTZ1. The verifier only gets the checked target and public claim. */
+/* PTZ1 and PTZ2. The verifier only gets the checked target and public claim. */
 #include "zk_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -50,10 +50,10 @@ static ZkError check(void) {
   return zk_verify(&target,&claim,proof.bytes,sizeof proof.bytes);
 }
 
-static int contains(const uint8_t *needle, size_t n) {
+static int contains(const uint8_t *data, size_t size, const uint8_t *needle, size_t n) {
   size_t i;
-  for (i = 0; i+n <= sizeof proof.bytes; i++)
-    if (!memcmp(proof.bytes+i,needle,n)) return 1;
+  for (i = 0; i+n <= size; i++)
+    if (data[i] == needle[0] && !memcmp(data+i,needle,n)) return 1;
   return 0;
 }
 
@@ -61,7 +61,14 @@ static void private_run(void) {
   const RomProgram *p = &target.as.packed.program;
   ZkCommitment fresh;
   StarkDigest public_input;
+  memset(&opening,0x5a,sizeof opening);
+  memset(&claim.input,0x5a,sizeof claim.input);
+  MUST(zk_commit(NULL,257,&opening,&claim.input) == ZK_TARGET);
+  MUST(blank(opening.bytes,sizeof opening.bytes) && blank(claim.input.bytes,sizeof claim.input.bytes));
+  memset(&opening,0x5a,sizeof opening);
+  memset(&claim.input,0x5a,sizeof claim.input);
   MUST(zk_commit(p,256,&opening,&claim.input) == ZK_INPUT);
+  MUST(blank(opening.bytes,sizeof opening.bytes) && blank(claim.input.bytes,sizeof claim.input.bytes));
   MUST(zk_commit(p,257,&opening,&claim.input) == ZK_OK);
   MUST(zk_commit(p,257,&other,&fresh) == ZK_OK);
   MUST(memcmp(fresh.bytes,claim.input.bytes,STARK_DIGEST) != 0);
@@ -70,8 +77,8 @@ static void private_run(void) {
   MUST(zk_prove(&target,&opening,&proof) == ZK_OK);
   MUST(!memcmp(proof.bytes,"PTZ\1",4));
   MUST(check() == ZK_OK);
-  MUST(!contains(opening.bytes+2,sizeof opening.bytes-2));
-  MUST(!contains(public_input.bytes,sizeof public_input.bytes));
+  MUST(!contains(proof.bytes,sizeof proof.bytes,opening.bytes+2,sizeof opening.bytes-2));
+  MUST(!contains(proof.bytes,sizeof proof.bytes,public_input.bytes,sizeof public_input.bytes));
   MUST(zk_prove(&target,&opening,&again) == ZK_OK);
   MUST(memcmp(again.bytes,proof.bytes,sizeof proof.bytes) != 0);
   MUST(!memcmp(again.bytes,proof.bytes,Z_ROOTS));
@@ -111,6 +118,7 @@ static void refuse(void) {
   MUST(zk_verify(&target,&claim,proof.bytes,sizeof proof.bytes-1) == ZK_SIZE);
   MUST(zk_verify(&target,&claim,proof.bytes,sizeof proof.bytes+1) == ZK_SIZE);
   MUST(zk_verify(&target,&claim,NULL,sizeof proof.bytes) == ZK_SIZE);
+  MUST(zk_verify(&target,NULL,NULL,0) == ZK_SIZE);
   claim.output.bytes[1] ^= 1;
   MUST(check() != ZK_OK);
   claim.output.bytes[1] ^= 1;
@@ -130,6 +138,7 @@ static void refuse(void) {
 }
 
 #include "zk_relations.h"
+#include "zk_disclosure.h"
 
 static void bounds(void) {
   char frame[LOOKUP_FRAME+1];
@@ -156,6 +165,7 @@ static void bounds(void) {
     MUST(zk_commit(&pair->program,table.records[i].token,&opening,&claim.input) == ZK_OK);
     MUST(zk_prove(&target,&opening,&proof) == ZK_OK);
     MUST(check() == ZK_OK);
+    result_case(&pair->program,&claim.output);
     claim.output = table.records[31-i].payload;
     MUST(check() == ZK_HEADER);
   }
@@ -167,6 +177,7 @@ int main(void) {
   refuse();
   equations();
   masking();
+  disclosures();
   bounds();
   printf("S13 private execution: %u checks\n",checks);
   return 0;

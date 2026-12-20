@@ -22,7 +22,7 @@ STARK_VERIFY = $(STARK_COMMON) src/stark_air.c src/stark_verify.c
 STARK = $(STARK_VERIFY) src/stark_prove.c
 FORWARD_VERIFY = src/forward_claim.c src/forward_air.c src/forward_transcript.c src/forward_verify.c
 FORWARD = $(FORWARD_VERIFY) src/forward_witness.c src/forward_prove.c
-ZK_VERIFY = src/zk_field.c src/zk_claim.c src/zk_air.c src/zk_transcript.c src/zk_verify.c
+ZK_VERIFY = src/zk_field.c src/zk_claim.c src/zk_output.c src/zk_predicate.c src/zk_air.c src/zk_transcript.c src/zk_verify.c
 ZK_PROVE = $(ZK_VERIFY) src/zk_witness.c src/zk_prove.c
 ZK = $(ZK_PROVE) src/zk_random.c
 ZK_TEST = src/kernel/url.c $(LOOKUP) $(ROM) $(LOADER) $(STARK_COMMON) src/forward_claim.c $(ZK_PROVE)
@@ -151,7 +151,7 @@ build/forward-reader: test/forward_reader.c test/weight_reader.h src/kernel/url.
 build/zk-math: test/zk_math.c src/zk_field.c $(HEADERS) | build/domain.c
 	$(HOST) $(CFLAGS) -o $@ test/zk_math.c src/zk_field.c
 
-build/zk-test: test/zk.c test/zk_relations.h $(ZK_TEST) src/zk_random.c $(HEADERS) | build/domain.c
+build/zk-test: test/zk.c test/zk_relations.h test/zk_disclosure.h test/stark_hash_oracle.h $(ZK_TEST) src/zk_random.c $(HEADERS) | build/domain.c
 	$(HOST) $(CFLAGS) -o $@ test/zk.c $(ZK_TEST) src/zk_random.c
 
 build/zk-entropy: test/zk_entropy.c $(ZK_TEST) $(HEADERS) | build/domain.c

@@ -2,30 +2,40 @@
 
 ## S13 checks
 
-Run `make check-zk` for [PTZ1](ZERO-KNOWLEDGE.md). The main
-`make check` gate also runs these tests. The private protocol
-uses a separate wire format and statement from PTS1 and PTF1.
+Run `make check-zk` for [PTZ1 and PTZ2](ZERO-KNOWLEDGE.md). The
+main `make check` gate also runs these tests. The private profiles
+use separate wire formats and statements from PTS1 and PTF1.
 
 | Test | Local result |
 |---|---|
 | [Field and FRI](../test/zk_math.c) | 32,935 checks, including direct polynomial evaluation, folding coefficients and a degree-K refusal |
-| [Private execution](../test/zk.c) | 6,007 checks including the [equations and masking](../test/zk_relations.h), a 32-row table, empty output, stop at prediction 64 and a cleared buffer after a refused proof |
-| [Entropy failures](../test/zk_entropy.c) | The nonce, mask and leaf draws each failed closed with a test source |
-| [Commands](../test/zk_cli.h) | 28 commands, 0 failures, standalone and routed |
+| [Private execution](../test/zk.c) | 6,449 checks including the [equations and masking](../test/zk_relations.h), [all three disclosures](../test/zk_disclosure.h), a 32-row table, full membership list, empty output, stop at prediction 64 and cleared buffers after refusal |
+| [Entropy failures](../test/zk_entropy.c) | Both nonce draws, mask draws and leaf draws failed closed with a test source |
+| [Commands](../test/zk_cli.h) | 77 commands, 0 failures, standalone and routed |
 | [Indexed example](../examples/private.lang) | 8 parsed, 8 typed, 2 laws discharged, canonical format and [reference JSON](../test/json/private.json) |
 
 The [separate verifier](../test/forward_reader.c) checks a public
-claim against PTZ1 without the opening, prover, entropy source,
-weight compiler or GGUF writer. It refuses a changed path.
+claim in each mode and opens a committed result without the prover,
+entropy source, weight compiler or GGUF writer. It refuses a changed
+path or opening.
 The private tests compare two fresh proofs of one commitment
 and two choices that return the same bytes. A change to the
-expected commitment must fail even when the output matches.
+expected commitment must fail even when the output matches. The
+tests also pair an input with a different row's valid result
+computation, check the shared selector and change a predicate to
+another condition that admits exactly the same rows.
 
 On 2026-12-20 UTC the TinyCC and Clang builds each proved the
 same example for 65535 and `00ff`. Both proofs were 4,751,720
 bytes. Their 360-byte headers matched and the first root differed.
 Each build verified the other's file. The ASan and UBSan build
-also verified both. See the [limits](ZERO-KNOWLEDGE.md#security-boundary)
+also verified both.
+
+The same cross-build checks passed for PTZ2 with token 257.
+Two 6,021,520-byte committed proofs had distinct commitments.
+Both 128-byte result openings yielded `00ff`. Two 4,751,760-byte
+`nonempty` proofs matched through the 400-byte header and differed
+at the first root. See the [limits](ZERO-KNOWLEDGE.md#security-boundary)
 before drawing any security conclusion from these checks.
 
 ## S12 checks

@@ -10,15 +10,15 @@ typedef struct {
   Zp values[Z_N], folded[2*Z_K];
 } ZVerifier;
 
-static ZkError authenticate(ZVerifier *v, const uint8_t *proof) {
+static ZkError authenticate(ZVerifier *v, const uint8_t *proof, const ZLayout *shape) {
   unsigned i;
   for (i = 0; i < Z_Q; i++) {
-    const uint8_t *leaf = proof+Z_OPEN+i*Z_PATH;
-    const uint8_t *path = leaf+Z_LEAF_SIZE;
+    const uint8_t *leaf = proof+shape->open+i*shape->path;
+    const uint8_t *path = leaf+shape->leaf;
     unsigned j = v->index[i], pos;
     StarkDigest h;
-    if (!z_read(v->point[i].v,leaf+Z_SALT,Z_COLS)) return ZK_FIELD;
-    z_leaf(&h,j,leaf);
+    if (!z_read(v->point[i].v,leaf+Z_SALT,shape->cols)) return ZK_FIELD;
+    z_leaf(&h,j,leaf,shape);
     for (pos = Z_BLOCK+j%Z_BLOCK; pos > 1; pos >>= 1) {
       StarkDigest sibling, parent;
       memcpy(sibling.bytes,path,STARK_DIGEST);
@@ -27,7 +27,7 @@ static ZkError authenticate(ZVerifier *v, const uint8_t *proof) {
       else z_node(&parent,&h,&sibling);
       h = parent;
     }
-    if (memcmp(h.bytes,proof+Z_ROOTS+i*STARK_DIGEST,STARK_DIGEST)) return ZK_ROOT;
+    if (memcmp(h.bytes,proof+shape->roots+i*STARK_DIGEST,STARK_DIGEST)) return ZK_ROOT;
   }
   return ZK_OK;
 }
@@ -59,28 +59,62 @@ static ZkError verify_lane(ZVerifier *v, const uint8_t *reply, const StarkDigest
   return ZK_OK;
 }
 
-ZkError zk_verify(const ForwardTarget *target, const ZkClaim *expected,
-                  const uint8_t *proof, size_t size) {
+ZkError z_verify(const ForwardTarget *target, const ZClaim *expected,
+                 const uint8_t *proof, size_t size) {
   ZStatement s;
   ZVerifier *v;
   StarkDigest seed, response;
   unsigned lane;
   ZkError e;
-  if (!proof || size != ZK_PROOF_SIZE) return ZK_SIZE;
+  if (!proof || size != z_layout(expected->mode).size) return ZK_SIZE;
   e = z_statement(&s,target,expected);
   if (e != ZK_OK) return e;
-  if (memcmp(proof,s.header,sizeof s.header)) return ZK_HEADER;
+  if (memcmp(proof,s.header,s.layout.roots)) return ZK_HEADER;
   v = malloc(sizeof *v);
   if (!v) return ZK_MEMORY;
-  z_seed(&seed,proof);
-  z_response(&response,&seed,proof);
+  z_seed(&seed,proof,&s.layout);
+  z_response(&response,&seed,proof,&s.layout);
   z_queries(v->index,&response);
-  e = authenticate(v,proof);
+  e = authenticate(v,proof,&s.layout);
   if (e == ZK_OK && !z_domain(&v->domain)) e = ZK_BUDGET;
   for (lane = 0; lane < Z_LANES && e == ZK_OK; lane++) {
     if (!z_challenge(&v->challenge,&v->domain,&s,&seed,lane)) e = ZK_BUDGET;
-    else e = verify_lane(v,proof+Z_REPLY+lane*Z_STRIDE,&response,lane);
+    else e = verify_lane(v,proof+s.layout.reply+lane*Z_STRIDE,&response,lane);
   }
   free(v);
+  if (e != ZK_OK) zk_forget(&s,sizeof s);
   return e;
+}
+
+ZkError zk_verify(const ForwardTarget *target, const ZkClaim *expected,
+                  const uint8_t *proof, size_t size) {
+  ZClaim c;
+  if (!proof || size != ZK_PROOF_SIZE) return ZK_SIZE;
+  if (!expected) return ZK_INPUT;
+  c.mode = Z_PUBLIC;
+  c.input = expected->input;
+  c.as.output = expected->output;
+  return z_verify(target,&c,proof,size);
+}
+
+ZkError zk_verify_committed(const ForwardTarget *target, const ZkCommittedClaim *expected,
+                            const uint8_t *proof, size_t size) {
+  ZClaim c;
+  if (!proof || size != ZK_COMMITTED_PROOF_SIZE) return ZK_SIZE;
+  if (!expected) return ZK_INPUT;
+  c.mode = Z_COMMITTED;
+  c.input = expected->input;
+  c.as.commitment = expected->output;
+  return z_verify(target,&c,proof,size);
+}
+
+ZkError zk_verify_predicate(const ForwardTarget *target, const ZkPredicateClaim *expected,
+                            const uint8_t *proof, size_t size) {
+  ZClaim c;
+  if (!proof || size != ZK_PREDICATE_PROOF_SIZE) return ZK_SIZE;
+  if (!expected) return ZK_INPUT;
+  c.mode = Z_PREDICATE;
+  c.input = expected->input;
+  c.as.predicate = expected->predicate;
+  return z_verify(target,&c,proof,size);
 }

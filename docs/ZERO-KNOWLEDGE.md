@@ -1,15 +1,24 @@
 # Zero-knowledge execution
 
-PTZ1 is an experimental, transparent STARK with FRI for one
-private lookup. The verifier checks that **some allowed input
-opens the expected commitment and returns the expected bytes**.
-It learns the entire table, the integer target, the commitment
-and the output. It receives neither a token nor an opening.
+PTZ is an experimental, transparent STARK with FRI for one
+private lookup. Each proof shows that an allowed input opens
+the expected commitment and satisfies the requested output
+claim. The verifier knows the program, full table, integer
+target and input commitment. It needs neither private opening.
+
+| Mode | Additional public claim | Proof bytes |
+|---|---|---:|
+| Public (PTZ1, default) | Exact output and length | 4,751,720 |
+| Committed (PTZ2) | Fresh commitment to the output and length | 6,021,520 |
+| Predicate only (PTZ2) | A specified condition on the output holds | 4,751,760 |
 
 In [private.lang](../examples/private.lang), 257 and 65535 both
 return `00ff`. The public answer leaves two possibilities. Token
 513 returns the empty string and 258 returns `00`. Each of those
-outputs identifies a unique row. A zero-knowledge transcript
+outputs identifies a unique row. A proof of `nonempty` leaves
+three possible rows. A proof of `empty` identifies 513. Use a
+committed result when the verifier needs a binding result now
+and someone may need the bytes later. A zero-knowledge proof
 cannot hide what the public statement implies.
 
 Use this profile to test the protocol locally. The
@@ -36,33 +45,91 @@ on standard input. Keep both that file and the new opening private.
 
 ```text
 build/langc zk-commit examples/private.lang choices -o build/choice.secret < build/choice.txt
-build/langc prove-zk examples/private.lang choices build/choices.ptw build/choices.ptc -o build/choice.ptz < build/choice.secret
 ```
 
-The first command creates a 66-byte file with mode 0600 and
+This command creates a 66-byte file with mode 0600 and
 writes 192 lowercase hex digits and LF to stdout. If it cannot
 write the commitment, it removes the opening file and exits 2.
 Send the commitment through the channel used to agree on the
-statement. The second command reads exactly those 66 private
-bytes. It checks the target, builds and verifies the proof,
-then creates the public file. Without `-o`, it writes the
-binary proof to stdout. No command overwrites an existing
-output path.
+statement. Substitute those digits for `INPUT_ID` below.
+Choose one mode. The commands share an input opening here for
+comparison. Use fresh input commitments to avoid linking proofs
+by the same ID. Proving reads exactly 66 private bytes, checks the target
+and verifies the proof before publishing it. No command replaces
+an existing output file. Agree on the expected claim separately.
+Never derive it by reading the proof under test.
 
-Substitute the first command's hex digits for `COMMITMENT`.
-The verifier needs neither private file. It must get the expected
-output independently. Reading both claims from the proof would
-let the prover choose the statement.
+### Public output
+
+The verifier supplies the exact result in lowercase hex. Omitting
+`--public` preserves both original PTZ1 command lines. For public
+and predicate proofs, omitting `-o` writes binary proof bytes to
+stdout.
 
 ```text
-build/langc verify-zk examples/private.lang choices COMMITMENT 00ff build/choices.ptw build/choices.ptc build/choice.ptz
+build/langc prove-zk examples/private.lang choices --public build/choices.ptw build/choices.ptc -o build/choice.ptz < build/choice.secret
+build/langc verify-zk examples/private.lang choices INPUT_ID --public 00ff build/choices.ptw build/choices.ptc build/choice.ptz
 ```
 
 Expect `ok` and exit 0. Change `00ff` to `00` and expect refusal.
-For the empty output use an empty argument. A new commitment,
-even for the same token, needs its own opening. Repeating
-`prove-zk` with an existing opening keeps the commitment linkable
-and samples all proof randomness again.
+For the empty output use an empty argument.
+
+### Committed output
+
+Give the prover two new paths. The argument after `--committed`
+names the private result opening. The required `-o` names the
+public proof. The command prints only a 192-digit output
+commitment and LF. Use that commitment as `OUTPUT_ID`.
+
+```text
+build/langc prove-zk examples/private.lang choices --committed build/result.secret build/choices.ptw build/choices.ptc -o build/committed.ptz < build/choice.secret
+build/langc verify-zk examples/private.lang choices INPUT_ID --committed OUTPUT_ID build/choices.ptw build/choices.ptc build/committed.ptz
+```
+
+Verification prints `ok`. The verifier can retain the commitment
+without learning the selected length or bytes from the file.
+The 128-byte private opening has mode 0600. It holds one length
+byte, 63 result bytes padded on the right with zeros, and an
+independent 64-byte nonce. Each proof uses a fresh output nonce,
+even for the same input opening. If publishing either file or
+the commitment fails, the command removes files it just created.
+
+Only a recipient allowed to learn the result should run the
+following command. It checks the opening against the program
+and commitment, then prints the lowercase hex bytes and LF.
+An empty output prints just LF. Use the same output commitment
+for proof verification and opening. Both checks are needed to
+associate a revealed value with the execution.
+
+```text
+build/langc zk-open examples/private.lang choices OUTPUT_ID < build/result.secret
+```
+
+### Predicate only
+
+Both sides provide the condition. The prover refuses a false
+condition and writes no proof. Success proves the condition
+without creating an output commitment or result opening.
+
+```text
+build/langc prove-zk examples/private.lang choices --predicate nonempty build/choices.ptw build/choices.ptc -o build/predicate.ptz < build/choice.secret
+build/langc verify-zk examples/private.lang choices INPUT_ID --predicate nonempty build/choices.ptw build/choices.ptc build/predicate.ptz
+```
+
+| Condition | Meaning |
+|---|---|
+| `empty`, `nonempty` | The result has zero bytes, or at least one byte |
+| `length=1..4` | Inclusive byte length range, with endpoints from 0 through 63 |
+| `prefix=00`, `suffix=ff`, `contains=00ff` | Match whole bytes at the start, end or anywhere |
+| `one-of=empty,00,00ff` | Exact membership in a list of 1 through 32 distinct values |
+
+Use decimal bounds without leading zeros and nonempty lowercase
+hex strings of at most 63 bytes. In a list use the word `empty`
+for zero bytes. Supply the same list order to verification.
+The condition itself is public. Two conditions can accept the
+same rows and still require different proofs.
+
+### Targets and C API
 
 For an inserted block replace `PTW PTC` in both proof commands
 with `--gguf BASE FILE ID TABLE PTW PTC [...]`. Use the complete
@@ -76,11 +143,20 @@ The [C API](../src/zk.h) takes the same immutable resolved
 or in static storage. Use distinct buffers. Call `zk_commit`
 to create an opening and public commitment. Keep the opening
 out of logs and erase it with `zk_forget` when done. Pass
-`zk_verify` an independent `ZkClaim`. An error makes all output
-buffers unusable. `zk_code` and `zk_cause` distinguish target,
-route, statement, field, path, FRI, constraint and resource
-failures. The verification link excludes the prover and entropy
-source.
+`zk_verify` an independent `ZkClaim` for public output.
+
+| Mode | Prover | Expected claim | Verifier |
+|---|---|---|---|
+| Public | `zk_prove` | `ZkClaim` | `zk_verify` |
+| Committed | `zk_prove_committed` | `ZkCommittedClaim` | `zk_verify_committed` |
+| Predicate | `zk_prove_predicate` | `ZkPredicateClaim` | `zk_verify_predicate` |
+
+Use `zk_open_output` for separate opening and `zk_parse_predicate`
+to construct a typed condition. An error makes all output
+buffers unusable. `zk_code` and `zk_cause` distinguish size, target,
+route, statement, predicate, opening, field, path, FRI, constraint
+and resource failures. The verification link excludes the prover and
+entropy source.
 
 ## Statement
 
@@ -92,10 +168,14 @@ the selected ID and slot. An altered unselected row or block can
 therefore invalidate a proof.
 
 This finite check leaves a small private relation. For public
-output Y let E be the set of matching rows. Reject an empty E.
+output Y let E be the set of matching rows. For a predicate,
+evaluate it on every public result to get E. For committed
+output E contains every actual row. Reject an empty E.
 Require one selector bit per possible row, exactly one set bit
 and zeros outside E. The selected token and a secret 64-byte
-nonce must open the expected commitment. The lookup is total
+nonce must open the expected input commitment. For committed
+output the same bit must select the value in the expected
+output commitment, with its own nonce. The lookup is total
 on this finite set. This proves the bounded machine and integer
 result by exhaustive public checking plus private selection.
 It gives no evidence of hardware execution, other activation
@@ -113,13 +193,17 @@ part starts with its four-byte big-endian byte length.
 | Tag | First part | Second part |
 |---:|---|---|
 | 32 | PTS1 program ID | Two-byte big-endian token, zero byte, 64-byte nonce |
-| 33 | Four-byte point index | 64-byte leaf salt and 204 field words |
+| 33 | Four-byte point index | 64-byte leaf salt and 204 or 359 field words |
 | 34 | Left child | Right child |
-| 35 | Entire PTZ1 header | All block roots in order |
+| 35 | Entire mode-specific header | All block roots in order |
 | 36 | Tag 35 seed | Lane and block counter |
 | 37 | Tag 35 seed | All polynomial responses in order |
 | 38 | Tag 37 seed | Lane and block counter for FRI |
 | 39 | Tag 37 seed | Zero and block counter for queries |
+| 40 | Program ID | Length byte and 63 padded result bytes |
+| 41 | Tag 40 digest | Three zero bytes and the independent 64-byte output nonce |
+| 42 | Tag 35 seed | Lane and block counter for the second permutation |
+| 43 | One-byte predicate kind | Canonical predicate parameters |
 
 Lane and counter are each four bytes, big endian, starting
 at zero. Only the last rate block of tag 32 contains private
@@ -129,6 +213,23 @@ public state just before the second permutation with those
 private bytes zeroed. The equations XOR in the selected token
 and leave the 512 nonce bits free. Check the first 12 lanes
 against the expected commitment after 24 rounds.
+
+For committed output, compute tags 40 and the public part of
+41 for each row. Never send the selected tag 40 digest. Tag 41
+has the same frame lengths as tag 32. Each candidate supplies
+the state just before its final permutation, with the private
+nonce bytes zeroed. The proof fixes all non-nonce bits to the
+state selected by the input's one-hot column. Boolean bits at
+the nonce positions represent the state after absorbing any
+64-byte nonce. The first 12 final lanes must equal the expected
+tag 41 commitment.
+
+For tag 43 use kinds 1 through 7 in order for `empty`, `nonempty`,
+`length`, `prefix`, `suffix`, `contains` and `one-of`. The first
+two have zero parameter bytes. A range uses its two bounds as
+bytes. Encode a pattern as one length byte followed by the raw
+bytes. A list concatenates these encodings in order. Its length
+framing is unambiguous, including zero-byte entries.
 
 ### Trace and field
 
@@ -140,7 +241,7 @@ H and D are disjoint. This profile uses a small prime for the
 bit circuit and 24 independent batches. The public formats
 retain their own fields.
 
-Each of 156 columns is a polynomial of degree below K. At
+Each witness column is a polynomial of degree below K. At
 H[64b+t], b is the bit index from 0 to 63 and t is the round
 from 0 to 23. Fill the remaining 40 positions of each bit
 independently and uniformly. The [witness](../src/zk_witness.c)
@@ -167,13 +268,23 @@ The weighted sum of the selected token bits fixes the two
 token bytes. All input state bits are boolean. The gate equations
 propagate this through the permutation.
 
+Committed output adds columns 156 to 310. They repeat columns
+0 to 154 for the second permutation. Both circuits read column
+155. For each non-nonce bit of the initial output state the
+expected value is the sum over rows of that row's public bit
+times its selector. Move each bit's weight to the corresponding
+selector position for the sum over H. No second selector is
+committed. Substituting a different row's result can satisfy
+these constraints only when it has the same committed value,
+subject to hash binding.
+
 ### Commitment and responses
 
 1. Extend every column W to D. For each lane j from 0 to 23
    sample independent polynomials R_j of degree below K and S_j
    of degree below 3K. Choose all coefficients uniformly except
    `S[0] = -S[K] - S[2K]`. This makes the sum of S on H zero.
-   Commit the 156 W values followed by 24 R values and 24 S
+   Commit 156 W values (311 for committed output), 24 R and 24 S
    values at each D point. Use a fresh salt per point. Split D
    into 2,048 consecutive blocks of 16 leaves. Use four levels
    of ordered binary hashing per block. Tag 35 commits the
@@ -182,6 +293,11 @@ propagate this through the permutation.
    Use a vector u for the W columns, one multiplier per equation,
    a random weight per real bit and round, and a nonzero scalar c.
    The [challenge code](../src/zk_air.c) fixes their order.
+   For the additional 155 columns, tag 42 supplies 155 batch
+   coefficients, 155 gate coefficients, 25 bit checks, 25
+   initial and 12 final coefficients, then 64 groups of 24
+   position weights. Combine both circuits into one B and one
+   F per lane. Check selection and add each mask just once.
    Each gate equation contributes its multiplier times its row
    weight times its residual. The selector sum has one multiplier.
    Interpolate public weights with zeros on free positions. In a
@@ -221,9 +337,9 @@ out-of-range mask candidates and caps the pool at 512 fills of
 
 ### Wire format
 
-All words are four-byte big-endian integers below p. Use
-exactly 4,751,720 bytes. The header uses the [PTF1](FORWARD.md)
-route and binding rules with magic `PTZ` and version byte 1.
+All field words are four-byte big-endian integers below p.
+Both headers use the [PTF1](FORWARD.md) route and binding
+rules with magic `PTZ`. The public format retains version 1.
 The [verifier](../src/zk_verify.c) reconstructs it from the
 caller's target and claim before accepting any opening.
 
@@ -237,6 +353,19 @@ caller's target and claim before accepting any opening.
 | 360 | 196,608 | 2,048 ordered roots |
 | 196,968 | 1,966,080 | 24 responses of 8,192 values and 12,288 coefficients |
 | 2,163,048 | 2,588,672 | 2,048 records of salt, 204 words and four digests from leaf to root |
+
+PTZ2 keeps the first 296 bytes with version byte 2. The verifier
+selects the size and reconstructs the header from the expected
+mode. Any change to the mode, result ID or predicate changes
+the input to tag 35 before the first challenge.
+
+| Offset | Bytes | PTZ2 content |
+|---:|---:|---|
+| 296 | 8 | Mode byte (1 committed, 2 predicate) and seven zero bytes |
+| 304 | 96 | Tag 41 result commitment or tag 43 predicate digest |
+| 400 | 196,608 | 2,048 ordered roots |
+| 197,008 | 1,966,080 | 24 blinded responses in the PTZ1 order |
+| 2,163,088 | 3,858,432 or 2,588,672 | 2,048 records of salt, 359 or 204 words, then four digests |
 
 ## What the masks hide
 
@@ -273,19 +402,22 @@ For background on randomized interleaved Reed-Solomon codes see
 [Ames et al., sections 4.1 and 4.6](https://acmccs.github.io/papers/p2087-amesA.pdf).
 For the need to mask the polynomial entering FRI see
 [Haböck and Al Kindi, protocol 2](https://opencryptology.org/2024/1037/versions/20260428T172000Z.pdf).
-PTZ1 has its own equations and parameters.
+PTZ uses its own equations and parameters. Both PTZ2 modes keep
+the same number of free slots and openings per column. The
+simulation applies to all 311 columns in committed mode.
 
 ### Simulating the file
 
-For a true public statement, keep the input commitment and
-output fixed. Model tag 33 alone as an independent programmable
+For a true public statement, fix the input commitment, mode
+and corresponding public claim. Model tag 33 alone as an independent programmable
 random oracle with classical queries. Assume fresh independent
 uniform salts and field masks. In this model the simulator can
 also produce the Merkle paths and the Fiat-Shamir transcript.
 
 1. Draw one independent 96-byte digest per point. Build the
-   ordered trees and derive tags 35 and 36 from the real header
-   and these roots.
+   ordered trees and derive tag 35 from the real header and
+   these roots, then derive tag 36 (and tag 42 for committed
+   output) from the tag 35 seed.
 2. Draw B and F as above. Compute tags 37 to 39 normally and
    use the resulting point indices in the opening simulation.
    The query set may depend on B and F because these blinded
@@ -351,7 +483,12 @@ fold acceptance.
 
 **Near case.** Decode W within e. A false statement violates
 at least one constraint on H. Otherwise the input bits, one-hot
-selection, copied token, permutation and output give a witness.
+selection, copied token and permutation give an input witness.
+For a predicate the selector also lies in the satisfying set.
+For committed output the same selector and the second permutation
+give a witness for the output commitment. The additional linear
+selection equations and quadratic gates use independent weights
+and keep the same degree bounds.
 The weighted sum is a nonzero polynomial of degree at most two
 in the independent equation and position weights. Each residual
 has a distinct multiplier or multiplier-position pair.
@@ -390,10 +527,15 @@ randomness, quantum queries and full noninteractive construction
 have no 192-bit security proof here. No lattice assumption or
 trusted setup is used.
 
-Keep private files local. A disclosed nonce or a revealed opening
-removes the intended privacy. Proofs can be replayed. Reusing
-an opening links proofs through the same commitment. The fixed
-proof size hides no public lengths. Process timing, memory,
+Keep private files local. A disclosed nonce can allow a search
+over the public table. Revealing the output opening discloses
+the result and length. It does not include the input nonce.
+Proofs can be replayed. Reusing the same input commitment links
+proofs. Several successful predicates on the same commitment
+can narrow the possible rows to one. The proof size identifies
+the mode. The table bound, every candidate length and the public
+condition are visible. PTZ2 omits the selected length, which may
+still follow from the claim. Process timing, memory,
 terminal echo, logs, filesystem access and compromised randomness
 are outside the model. Never include a secret in the public
 source or choose a secret by editing the public table.

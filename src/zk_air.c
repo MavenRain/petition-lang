@@ -27,26 +27,46 @@ static Zp plus(Zp sum, Zp weight, Zp value) {
   return zp_add(sum,zp_mul(weight,value));
 }
 
-/* A selector bit for each possible row. Constrain the sum to one,
-   eliminate disallowed rows and copy the selected token into bytes
-   13 and 14 in network order. Bit order inside a byte is little endian. */
-static void boundaries(ZChallenge *a, const ZStatement *s) {
+/* Move each initial-state bit's public weight to the selector that
+   supplies it. For the result all non-nonce bits depend on the row.
+   A single selector polynomial feeds both permutations. */
+static Zp select_result(const ZCircuit *a, const uint64_t prefix[25]) {
+  Zp v = 0;
   unsigned i, b;
+  for (i = 0; i < 25; i++) {
+    Zp bits = 0;
+    for (b = 0; b < 64; b++)
+      if (z_bit(prefix[i],b)) bits = zp_add(bits,a->first[64*b]);
+    v = zp_sub(v,zp_mul(a->initial[i],bits));
+  }
+  return v;
+}
+
+static void boundaries(ZCircuit *a, const ZStatement *s, int result) {
+  unsigned i, b;
+  const uint64_t *stop = result ? s->result : s->stop;
   Zp fixed = a->count;
   for (i = 2; i < 10; i++) a->initial[i] = 0; /* 512 free nonce bits. */
   for (b = 0; b < 64; b++) {
     unsigned k = 64*b;
     a->first[k] = a->row[k];
     a->last[k+23] = a->row[k+23];
-    for (i = 0; i < 25; i++)
-      if (z_bit(s->start[i],b)) fixed = plus(fixed,a->initial[i],a->first[k]);
+    if (!result)
+      for (i = 0; i < 25; i++)
+        if (z_bit(s->start[i],b)) fixed = plus(fixed,a->initial[i],a->first[k]);
     for (i = 0; i < 12; i++)
-      if (z_bit(s->stop[i],b)) fixed = plus(fixed,a->final[i],a->last[k+23]);
+      if (z_bit(stop[i],b)) fixed = plus(fixed,a->final[i],a->last[k+23]);
     for (i = 0; i < 23; i++)
       if (z_bit(z_round[i],b)) a->iota[k+i] = a->row[k+i];
   }
   for (i = 0; i < LOOKUP_ROWS; i++) {
     Zp v = a->count;
+    if (result) {
+      a->select[64*i] = select_result(a,s->prefixes[i]);
+      continue;
+    }
+    /* Count and restrict the selector once. Copy the token in network
+       order into bytes 13 and 14, with low bits first inside a byte. */
     if (!s->allowed[i]) v = plus(v,a->valid,a->first[64*i]);
     for (b = 40; b < 56; b++) {
       Zp k = zp_mul(a->initial[1],a->first[64*b]);
@@ -59,22 +79,24 @@ static void boundaries(ZChallenge *a, const ZStatement *s) {
   a->constant = zp_mul(fixed,(Z_P-1)/Z_K);
 }
 
-int z_challenge(ZChallenge *a, const ZDomain *d, const ZStatement *s,
-                const StarkDigest *seed, unsigned lane) {
+static int circuit(ZCircuit *a, const ZDomain *d, const ZStatement *s,
+                   const StarkDigest *seed, unsigned lane, int result) {
   ZCoins c;
-  unsigned b;
-  z_coins(&c,seed,Z_CHALLENGE,lane);
+  unsigned b, n = result ? Z_SELECT : Z_WIDTH;
+  z_coins(&c,seed,result ? Z_SECOND : Z_CHALLENGE,lane);
   memset(a,0,sizeof *a);
-  if (!z_sample(&c,a->mix,Z_WIDTH) || !z_sample(&c,a->gate,Z_WIDTH) ||
+  if (!z_sample(&c,a->mix,n) || !z_sample(&c,a->gate,n) ||
       !z_sample(&c,a->binary,25) || !z_sample(&c,a->initial,25) ||
-      !z_sample(&c,a->final,12) || !z_sample(&c,&a->count,1) ||
-      !z_sample(&c,&a->valid,1)) return 0;
-  do {
-    if (!z_sample(&c,&a->scale,1)) return 0;
-  } while (!a->scale);
+      !z_sample(&c,a->final,12)) return 0;
+  if (!result) {
+    if (!z_sample(&c,&a->count,1) || !z_sample(&c,&a->valid,1)) return 0;
+    do {
+      if (!z_sample(&c,&a->scale,1)) return 0;
+    } while (!a->scale);
+  }
   for (b = 0; b < 64; b++)
     if (!z_sample(&c,a->row+64*b,24)) return 0;
-  boundaries(a,s);
+  boundaries(a,s,result);
   z_extend(d,a->row);
   z_extend(d,a->first);
   z_extend(d,a->last);
@@ -83,10 +105,18 @@ int z_challenge(ZChallenge *a, const ZDomain *d, const ZStatement *s,
   return 1;
 }
 
+int z_challenge(ZChallenge *a, const ZDomain *d, const ZStatement *s,
+                const StarkDigest *seed, unsigned lane) {
+  a->width = s->layout.width;
+  return circuit(&a->input,d,s,seed,lane,0) &&
+         (a->width == Z_WIDTH || circuit(&a->output,d,s,seed,lane,1));
+}
+
 Zp z_blend(const ZChallenge *a, const ZPoint *point, unsigned lane) {
-  Zp sum = point->v[Z_BLEND+lane];
+  Zp sum = point->v[a->width+lane];
   unsigned i;
-  for (i = 0; i < Z_WIDTH; i++) sum = plus(sum,a->mix[i],point->v[i]);
+  for (i = 0; i < Z_WIDTH; i++) sum = plus(sum,a->input.mix[i],point->v[i]);
+  for (; i < a->width; i++) sum = plus(sum,a->output.mix[i-Z_WIDTH],point->v[i]);
   return sum;
 }
 
@@ -117,15 +147,13 @@ static Zp gates(const Zp *w, const Zp *g) {
   return sum;
 }
 
-Zp z_residual(const ZChallenge *a, const ZPoint *point, unsigned index, unsigned lane) {
-  const Zp *w = point->v;
+static Zp residual(const ZCircuit *a, const Zp *w, Zp bit, unsigned index) {
   const unsigned step = Z_N/Z_K;
   unsigned i, prev = (index+Z_N-step)%Z_N;
   Zp row = a->row[index], last = a->last[index];
   Zp from = zp_sub(a->row[prev],a->last[prev]);
   Zp to = zp_sub(row,last);
-  Zp sum = plus(a->constant,a->scale,w[Z_MASK+lane]);
-  Zp bit = w[Z_SELECT];
+  Zp sum = a->constant;
   Zp initial = zp_mul(a->gate[Z_SELECT],zp_mul(bit,zp_sub(bit,1)));
   sum = plus(sum,a->select[index],bit);
   sum = plus(sum,row,gates(w,a->gate));
@@ -147,4 +175,12 @@ Zp z_residual(const ZChallenge *a, const ZPoint *point, unsigned index, unsigned
     if (i < 12) sum = plus(sum,zp_mul(last,a->final[i]),out);
   }
   return plus(sum,a->first[index],initial);
+}
+
+Zp z_residual(const ZChallenge *a, const ZPoint *point, unsigned index, unsigned lane) {
+  const Zp *w = point->v;
+  Zp sum = residual(&a->input,w,w[Z_SELECT],index);
+  if (a->width == Z_WIDE)
+    sum = zp_add(sum,residual(&a->output,w+Z_WIDTH,w[Z_SELECT],index));
+  return plus(sum,a->input.scale,w[a->width+Z_LANES+lane]);
 }

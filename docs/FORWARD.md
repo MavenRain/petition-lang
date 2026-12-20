@@ -3,8 +3,8 @@
 Use PTF version 1 for one input to one [profile 1 block](WEIGHTS.md).
 A proof covers each prediction through stop. The input token, all
 intermediate values and the output are public. Do not use this
-format for private data. [PTZ1](ZERO-KNOWLEDGE.md) has a separate
-private input relation and randomized commitment.
+format for private data. [PTZ1 and PTZ2](ZERO-KNOWLEDGE.md) bind a
+private input to a public output, a committed output or a predicate.
 
 | Check | What it establishes |
 |---|---|

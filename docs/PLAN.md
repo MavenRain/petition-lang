@@ -134,8 +134,10 @@ needs its own arithmetic, bounds, proof and version.
 [S13](ZERO-KNOWLEDGE.md) adds a zero-knowledge profile for the
 bounded execution. Recheck the public machine and integer results
 at every address. Prove the selection and the opening of a fresh
-input commitment using a masked STARK with FRI. Give the ideal
-oracle bounds separately from the concrete 192-bit quantum goal.
+input commitment using a masked STARK with FRI. Let the verifier
+require an exact result, an independently blinded commitment to
+that result or a condition on the result. Give the ideal oracle
+bounds separately from the concrete 192-bit quantum goal.
 
 ## 9. Agent adoption, discovery and funding
 
@@ -164,7 +166,7 @@ real provider, final pricing and live measurement open.
 | S10 | langc fmt, langc check --json, SKILL.md, langc mcp, README table and token comparison |
 | S11 | Discovery, funding files, one paid endpoint and use measurement |
 | S12 | [Integer forward-pass STARK with FRI](FORWARD.md) for profile 1 |
-| S13 | [Zero-knowledge execution](ZERO-KNOWLEDGE.md) for a private address, with public output and target |
+| S13 | [Zero-knowledge execution](ZERO-KNOWLEDGE.md) for a private address with public, committed or predicate-only output |
 
 ## 11. Risks
 

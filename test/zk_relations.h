@@ -11,14 +11,19 @@ static void unshift(Zp *v) {
   z_evaluate(&domain,v,Z_N);
 }
 
+static void unshift_circuit(ZCircuit *a) {
+  unshift(a->row);
+  unshift(a->first);
+  unshift(a->last);
+  unshift(a->iota);
+  unshift(a->select);
+}
+
 static void prepare_weights(const ZStatement *s) {
   StarkDigest seed = {{13,1}};
   MUST(z_challenge(&challenge,&domain,s,&seed,0));
-  unshift(challenge.row);
-  unshift(challenge.first);
-  unshift(challenge.last);
-  unshift(challenge.iota);
-  unshift(challenge.select);
+  unshift_circuit(&challenge.input);
+  if (s->layout.width == Z_WIDE) unshift_circuit(&challenge.output);
 }
 
 static Zp term(unsigned slot) {
@@ -34,13 +39,14 @@ static Zp total(void) {
 
 static void equations(void) {
   ZStatement s;
+  ZClaim c = {0};
   LookupAddress address;
   unsigned i, j;
   MUST(z_domain(&domain));
-  MUST(z_claim(&s,&target,&other,&address) == ZK_OK);
+  MUST(z_claim(&s,&target,&other,&address,&c,NULL) == ZK_OK);
   MUST(address.token == 65535 && address.row == 1);
   MUST(s.allowed[0] && s.allowed[1] && !s.allowed[2] && !s.allowed[3]);
-  MUST(z_witness(trace,&s,&other,address));
+  MUST(z_witness(trace,&s,&other,address,NULL));
   prepare_weights(&s);
   MUST(total() == 0);
   for (i = 0; i < Z_WIDTH; i++) {
@@ -74,7 +80,7 @@ static void equations(void) {
   s.stop[11] ^= UINT64_C(1)<<63;
   prepare_weights(&s);
   MUST(total() != 0);
-  MUST(!z_witness(trace,&s,&other,address));
+  MUST(!z_witness(trace,&s,&other,address,NULL));
 }
 
 /* Construct two different selector columns with identical openings

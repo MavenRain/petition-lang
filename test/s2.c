@@ -16,7 +16,7 @@ extern char **environ;
 #include "zk.h"
 #define CLI "build/langc"
 #define MAX_N "18446744073709551615"
-#define CAP (ZK_PROOF_SIZE + 2) /* PTZ1, one excess byte and a terminator. */
+#define CAP (ZK_COMMITTED_PROOF_SIZE + 2) /* Largest proof, one excess byte and a terminator. */
 static char out[CAP], err[CAP], buf[CAP], previous[4096];
 static char tmp[] = "build/s2-XXXXXX", dst[128], src[128];
 static const char sentinel[] = "existing destination\n\0tail";
