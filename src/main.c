@@ -9,9 +9,11 @@
 #include "kernel/kernel.h"
 #ifdef PETITION_STORE
 #include <fcntl.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include "forward.h"
+#include "zk.h"
 #include "gguf.h"
 #include "store/store.h"
 #include "store/target.h"
@@ -36,6 +38,9 @@ typedef enum {
   CMD_VERIFY_TRACE,
   CMD_PROVE_FORWARD,
   CMD_VERIFY_FORWARD,
+  CMD_ZK_COMMIT,
+  CMD_PROVE_ZK,
+  CMD_VERIFY_ZK,
   CMD_GGUF,
   CMD_CHECK_GGUF,
 #endif
@@ -71,6 +76,9 @@ static const struct {
   {"verify-trace", CMD_VERIFY_TRACE},
   {"prove-forward", CMD_PROVE_FORWARD},
   {"verify-forward", CMD_VERIFY_FORWARD},
+  {"zk-commit", CMD_ZK_COMMIT},
+  {"prove-zk", CMD_PROVE_ZK},
+  {"verify-zk", CMD_VERIFY_ZK},
   {"gguf", CMD_GGUF},
   {"check-gguf", CMD_CHECK_GGUF},
 #endif
@@ -95,6 +103,9 @@ static int usage(FILE *err) {
         "       langc verify-trace PROG TABLE COMMITMENT OUTPUTHEX PTW PTC PROOF\n"
         "       langc prove-forward PROG TABLE TOKEN TARGET [-o NEW]\n"
         "       langc verify-forward PROG TABLE COMMITMENT OUTPUTHEX TARGET PROOF\n"
+        "       langc zk-commit PROG TABLE -o NEW_PRIVATE < TOKEN_FILE\n"
+        "       langc prove-zk PROG TABLE TARGET [-o NEW] < PRIVATE\n"
+        "       langc verify-zk PROG TABLE COMMITMENT OUTPUTHEX TARGET PROOF\n"
         "       TARGET is PTW PTC or --gguf BASE FILE ID TABLE PTW PTC [...]\n"
         "       langc gguf PROG BASE -o NEW ID TABLE PTW PTC [...]\n"
         "       langc check-gguf PROG BASE FILE ID TABLE PTW PTC [...]\n"
@@ -174,18 +185,26 @@ static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
       opt->args = argv+3;
       opt->arg_count = argc-3;
       return 1;
+    case CMD_ZK_COMMIT:
+      if (argc != 6 || strcmp(argv[4],"-o"))
+        return diag_fail(diag,"USAGE",NULL,"supply a table and -o NEW_PRIVATE");
+      opt->entry = argv[3];
+      opt->out_path = argv[5];
+      return 1;
+    case CMD_PROVE_ZK:
+    case CMD_VERIFY_ZK:
     case CMD_PROVE_FORWARD:
     case CMD_VERIFY_FORWARD: {
-      int verify = opt->command == CMD_VERIFY_FORWARD;
-      int start = 5+verify, count;
-      if (!verify && argc >= 9 && !strcmp(argv[argc-2],"-o")) {
+      int verify = opt->command == CMD_VERIFY_FORWARD || opt->command == CMD_VERIFY_ZK;
+      int start = opt->command == CMD_PROVE_ZK ? 4 : 5+verify, count;
+      if (!verify && argc >= start+4 && !strcmp(argv[argc-2],"-o")) {
         opt->out_path = argv[argc-1];
         argc -= 2;
       }
       count = argc-start-verify;
       if (count < 2 || (!strcmp(argv[start],"--gguf") ?
           count < 7 || count > 3+4*(int)GGUF_ROUTES || (count-3)%4 : count != 2))
-        return diag_fail(diag,"USAGE",NULL,"supply the exact forward statement and target");
+        return diag_fail(diag,"USAGE",NULL,"supply the exact proof statement and target");
       opt->entry = argv[3];
       opt->args = argv+4;
       opt->arg_count = argc-4;
@@ -322,13 +341,13 @@ static int execution_error(const Options *opt, const Machine *m, Diag *diag, Sta
   return 1;
 }
 
-static int digest_output(const StarkDigest *digest, Diag *diag) {
+static int digest_output(const uint8_t *bytes, Diag *diag) {
   static const char hex[] = "0123456789abcdef";
   char text[2*STARK_DIGEST+1];
   unsigned i;
   for (i = 0; i < STARK_DIGEST; i++) {
-    text[2*i] = hex[digest->bytes[i]>>4];
-    text[2*i+1] = hex[digest->bytes[i]&15];
+    text[2*i] = hex[bytes[i]>>4];
+    text[2*i+1] = hex[bytes[i]&15];
   }
   text[2*STARK_DIGEST] = '\n';
   return write_output(NULL,text,sizeof text,diag) ? 0 : 2;
@@ -387,7 +406,7 @@ static int execution_command(const Options *opt, Arena *arena, const DeclList *d
     StarkDigest digest;
     e = stark_input(&target.program,token,&digest);
     if (e != SP_OK) return execution_error(opt,m,diag,e);
-    return digest_output(&digest,diag);
+    return digest_output(digest.bytes,diag);
   }
   e = stark_prove(&target,token,&proof);
   if (e != SP_OK) return execution_error(opt,m,diag,e);
@@ -433,15 +452,90 @@ static int forward_io(const Options *opt, const Machine *m, const ForwardTarget 
   }
 }
 
+static int zk_error(const Options *opt, Diag *diag, ZkError error) {
+  diag_fail(diag,zk_code(error),opt->entry,"%s",zk_cause(error));
+  return error == ZK_MEMORY || error == ZK_RANDOM ? 2 : 1;
+}
+
+/* Read a single decimal token, with an optional final LF. Keep the
+   token off the command line and never echo a refused spelling.
+   Stdin has no buffer, so stdio keeps no copy of the token. Publish
+   the opening first. Remove it if the commitment cannot be written. */
+static int private_commit(const Options *opt, Arena *arena, const DeclList *ds,
+                          const Machine *m, Diag *diag) {
+  ZkOpening secret;
+  ZkCommitment digest;
+  StarkTarget target;
+  char text[7];
+  size_t n;
+  unsigned token;
+  ZkError e = ZK_INPUT;
+  int status = source_stark(arena,ds,m,opt->entry,NULL,&target,diag);
+  if (status) return status;
+  setvbuf(stdin,NULL,_IONBF,0);
+  n = fread(text,1,sizeof text,stdin);
+  if (!ferror(stdin) && n < sizeof text && !memchr(text,0,n)) {
+    if (n && text[n-1] == '\n') n--;
+    text[n] = 0;
+    if (decimal_token(text,&token)) e = zk_commit(&target.program,token,&secret,&digest);
+  }
+  zk_forget(text,sizeof text);
+  zk_forget(&token,sizeof token);
+  if (e != ZK_OK) return zk_error(opt,diag,e);
+  status = publish(opt->out_path,secret.bytes,sizeof secret.bytes,diag);
+  zk_forget(&secret,sizeof secret);
+  if (!status) return 2;
+  /* A closed pipe gives a write error, not a signal. */
+  signal(SIGPIPE,SIG_IGN);
+  status = digest_output(digest.bytes,diag);
+  if (status) unlink(opt->out_path);
+  return status;
+}
+
+static int private_io(const Options *opt, const ForwardTarget *target, ZkProof *proof,
+                      Diag *diag) {
+  ZkError e;
+  if (opt->command == CMD_PROVE_ZK) {
+    ZkOpening secret;
+    size_t n;
+    setvbuf(stdin,NULL,_IONBF,0);
+    n = fread(secret.bytes,1,sizeof secret.bytes,stdin);
+    if (n != sizeof secret.bytes || fgetc(stdin) != EOF || ferror(stdin)) e = ZK_INPUT;
+    else e = zk_prove(target,&secret,proof);
+    zk_forget(&secret,sizeof secret);
+    if (e != ZK_OK) return zk_error(opt,diag,e);
+    return publish(opt->out_path,proof->bytes,sizeof proof->bytes,diag) ? 0 : 2;
+  } else {
+    ZkClaim claim = {0};
+    GgufError error;
+    size_t n = strlen(opt->args[1]);
+    const char *path = opt->args[opt->arg_count-1];
+    if (strlen(opt->args[0]) != 2*STARK_DIGEST ||
+        !lookup_hex((const uint8_t *)opt->args[0],2*STARK_DIGEST,claim.input.bytes,STARK_DIGEST))
+      return zk_error(opt,diag,ZK_INPUT);
+    if (!lookup_hex((const uint8_t *)opt->args[1],n,claim.output.bytes,LOOKUP_BOUND))
+      return zk_error(opt,diag,ZK_OUTPUT);
+    claim.output.length = (uint8_t)(n/2);
+    if (!gguf_read_pair(path,proof->bytes,sizeof proof->bytes,&error)) {
+      if (!strcmp(error.code,"W_SIZE")) return zk_error(opt,diag,ZK_SIZE);
+      diag_fail(diag,"IO",opt->entry,"cannot read the private execution proof");
+      return 2;
+    }
+    e = zk_verify(target,&claim,proof->bytes,sizeof proof->bytes);
+    if (e != ZK_OK) return zk_error(opt,diag,e);
+    return write_output(NULL,"ok\n",3,diag) ? 0 : 2;
+  }
+}
+
 static int forward_command(const Options *opt, Arena *arena, const DeclList *ds,
                            const Machine *m, Diag *diag) {
-  int checking = opt->command == CMD_VERIFY_FORWARD;
-  int count = opt->arg_count-1-2*checking, status;
-  char **files = opt->args+1+checking;
+  int checking = opt->command == CMD_VERIFY_FORWARD || opt->command == CMD_VERIFY_ZK;
+  int skip = opt->command == CMD_PROVE_ZK ? 0 : 1+checking;
+  int count = opt->arg_count-skip-checking, status;
+  char **files = opt->args+skip;
   GgufInput base = {0}, image = {0};
   GgufRequest req;
   ForwardTarget target;
-  ForwardProof *proof;
   if (count == 2) {
     if (!gguf_regular(files[0]) || !gguf_regular(files[1])) {
       diag_fail(diag,"IO",opt->entry,"use regular weight and certificate files");
@@ -466,9 +560,15 @@ static int forward_command(const Options *opt, Arena *arena, const DeclList *ds,
     r->file.data = image.data;
     r->file.size = image.size;
   }
-  proof = malloc(sizeof *proof);
-  status = proof ? forward_io(opt,m,&target,proof,diag) : forward_error(opt,m,diag,FW_MEMORY);
-  free(proof);
+  if (opt->command == CMD_PROVE_ZK || opt->command == CMD_VERIFY_ZK) {
+    ZkProof *proof = malloc(sizeof *proof);
+    status = proof ? private_io(opt,&target,proof,diag) : zk_error(opt,diag,ZK_MEMORY);
+    free(proof);
+  } else {
+    ForwardProof *proof = malloc(sizeof *proof);
+    status = proof ? forward_io(opt,m,&target,proof,diag) : forward_error(opt,m,diag,FW_MEMORY);
+    free(proof);
+  }
   free(base.data);
   free(image.data);
   return status;
@@ -481,7 +581,9 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
 #ifdef PETITION_STORE
   if ((opt->command == CMD_TRACE_COMMIT || opt->command == CMD_PROVE_TRACE ||
        opt->command == CMD_VERIFY_TRACE || opt->command == CMD_PROVE_FORWARD ||
-       opt->command == CMD_VERIFY_FORWARD) && !gguf_regular(opt->prog_path)) {
+       opt->command == CMD_VERIFY_FORWARD || opt->command == CMD_ZK_COMMIT ||
+       opt->command == CMD_PROVE_ZK || opt->command == CMD_VERIFY_ZK) &&
+      !gguf_regular(opt->prog_path)) {
     diag_fail(diag,"IO",NULL,"use a regular source file");
     return 2;
   }
@@ -533,6 +635,10 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
     case CMD_PROVE_TRACE:
     case CMD_VERIFY_TRACE:
       return execution_command(opt,arena,&decls,&machine,diag);
+    case CMD_ZK_COMMIT:
+      return private_commit(opt,arena,&decls,&machine,diag);
+    case CMD_PROVE_ZK:
+    case CMD_VERIFY_ZK:
     case CMD_PROVE_FORWARD:
     case CMD_VERIFY_FORWARD:
       return forward_command(opt,arena,&decls,&machine,diag);

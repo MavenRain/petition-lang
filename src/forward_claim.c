@@ -53,11 +53,8 @@ ForwardError fw_select(StarkTarget *pair, const ForwardTarget *target) {
   return FW_OK;
 }
 
-ForwardError fw_statement(FwStatement *s, const ForwardTarget *target, const StarkClaim *claim) {
-  StarkTarget pair;
-  StarkError status;
-  uint8_t *p = s->public.header;
-  ForwardError e = fw_select(&pair,target);
+ForwardError fw_checked_route(StarkTarget *pair, const ForwardTarget *target) {
+  ForwardError e = fw_select(pair,target);
   if (e != FW_OK) return e;
   if (target->kind == FORWARD_GGUF) {
     const ForwardRoute *r = &target->as.gguf;
@@ -65,13 +62,11 @@ ForwardError fw_statement(FwStatement *s, const ForwardTarget *target, const Sta
     if (!r->base.data || !r->file.data ||
         !gguf_verify(r->base,r->file,r->request,&error)) return FW_ROUTE;
   }
-  status = sp_statement(&s->public,&pair,claim);
-  if (status == SP_INPUT) return FW_INPUT;
-  if (status == SP_OUTPUT) return FW_OUTPUT;
-  if (status != SP_OK ||
-      rom_read_body(pair.program.table,pair.weights,pair.nw,&s->block) != ROM_OK)
-    return FW_TARGET;
-  memcpy(p,"PTF\1\0\1\0\0",8);
+  return FW_OK;
+}
+
+/* PTF1 and PTZ1 share the route fields and certificate binding. */
+ForwardError fw_bind_route(uint8_t *p, const ForwardTarget *target) {
   if (target->kind == FORWARD_GGUF) {
     const ForwardRoute *r = &target->as.gguf;
     const GgufRoute *entry = selected(r);
@@ -85,4 +80,19 @@ ForwardError fw_statement(FwStatement *s, const ForwardTarget *target, const Sta
     memcpy(p+104,binding.bytes,STARK_DIGEST);
   }
   return FW_OK;
+}
+
+ForwardError fw_statement(FwStatement *s, const ForwardTarget *target, const StarkClaim *claim) {
+  StarkTarget pair;
+  StarkError status;
+  ForwardError e = fw_checked_route(&pair,target);
+  if (e != FW_OK) return e;
+  status = sp_statement(&s->public,&pair,claim);
+  if (status == SP_INPUT) return FW_INPUT;
+  if (status == SP_OUTPUT) return FW_OUTPUT;
+  if (status != SP_OK ||
+      rom_read_body(pair.program.table,pair.weights,pair.nw,&s->block) != ROM_OK)
+    return FW_TARGET;
+  memcpy(s->public.header,"PTF\1\0\1\0\0",8);
+  return fw_bind_route(s->public.header,target);
 }

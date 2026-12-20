@@ -1,0 +1,8 @@
+def project : Codebase := codebase "https://github.com/Acme/Shop"
+def collection : Issues project := issuesOf project
+def choices : IssueTable collection 4 2 := tableOf collection 4 2 "PIT1/1/1|https://github.com/acme/shop/issues|040201010200ffffff0200ff02010001020100"
+def block : Rom choices := romOf choices
+def checked : (a : Address choices) -> Path (Prod (Trace a) (Prod (Output a) (State a))) (pair (romTrace block a) (pair (outputOf (runTrace a)) (finalOf (romTrace block a)))) (pair (runTrace a) (pair (outputOf (recordTrace a)) (halted a))) := fun input => refl
+def firstChoice : Address choices := address choices 257
+def secondChoice : Address choices := address choices 65535
+def sameBytes : Path (Prod (Output firstChoice) (Output secondChoice)) (pair (outputOf (romTrace block firstChoice)) (outputOf (romTrace block secondChoice))) (pair (payload firstChoice "00ff") (payload secondChoice "00ff")) := refl

@@ -29,13 +29,13 @@ const char *stark_cause(StarkError e) {
   return diagnostics[e].reason;
 }
 
-static int prepared(const RomProgram *p) {
+int sp_prepared(const RomProgram *p) {
   const LookupTable *t = p ? p->table : NULL;
   return t && t->size && t->size <= LOOKUP_FRAME && t->n && t->n <= LOOKUP_ROWS &&
          t->bound <= LOOKUP_BOUND;
 }
 
-static void identify(StarkDigest *id, const RomProgram *p) {
+void sp_identify(StarkDigest *id, const RomProgram *p) {
   sp_hash(id,SP_PROGRAM,p->key,sizeof p->key,p->table->wire,p->table->size);
 }
 
@@ -67,9 +67,9 @@ StarkError stark_input(const RomProgram *p, unsigned token, StarkDigest *out) {
   StarkDigest id;
   LookupState initial;
   LookupAddress selected;
-  if (!prepared(p)) return SP_TARGET;
+  if (!sp_prepared(p)) return SP_TARGET;
   if (!out || lookup_select(p->table,&token,1,&initial) != LK_OK) return SP_INPUT;
-  identify(&id,p);
+  sp_identify(&id,p);
   commit(out,&id,token);
   if (!resolve(p->table,&id,out,&selected) || selected.row != initial.address.row) return SP_INPUT;
   return SP_OK;
@@ -80,11 +80,11 @@ StarkError sp_statement(SpStatement *s, const StarkTarget *target, const StarkCl
   StarkDigest id, binding;
   const LookupTable *t;
   const LookupOutput *row;
-  if (!target || !prepared(&target->program) ||
+  if (!target || !sp_prepared(&target->program) ||
       rom_check(&target->program,target->weights,target->nw,
                 target->certificate,target->nc) != ROM_OK) return SP_TARGET;
   t = target->program.table;
-  identify(&id,&target->program);
+  sp_identify(&id,&target->program);
   if (!expected || !resolve(t,&id,&expected->input,&s->address)) return SP_INPUT;
   row = &t->records[s->address.row].payload;
   if (row->length > t->bound || row->length != expected->output.length ||

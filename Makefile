@@ -22,9 +22,13 @@ STARK_VERIFY = $(STARK_COMMON) src/stark_air.c src/stark_verify.c
 STARK = $(STARK_VERIFY) src/stark_prove.c
 FORWARD_VERIFY = src/forward_claim.c src/forward_air.c src/forward_transcript.c src/forward_verify.c
 FORWARD = $(FORWARD_VERIFY) src/forward_witness.c src/forward_prove.c
+ZK_VERIFY = src/zk_field.c src/zk_claim.c src/zk_air.c src/zk_transcript.c src/zk_verify.c
+ZK_PROVE = $(ZK_VERIFY) src/zk_witness.c src/zk_prove.c
+ZK = $(ZK_PROVE) src/zk_random.c
+ZK_TEST = src/kernel/url.c $(LOOKUP) $(ROM) $(LOADER) $(STARK_COMMON) src/forward_claim.c $(ZK_PROVE)
 KERNEL += src/kernel/machine.c $(LOOKUP) $(ROM)
 STORE = src/store/store.c src/store/program.c src/store/codec.c src/store/db.c src/store/query.c
-STORE += src/store/target.c src/store/route.c $(GGUF) $(STARK) $(FORWARD)
+STORE += src/store/target.c src/store/route.c $(GGUF) $(STARK) $(FORWARD) $(ZK)
 LIB = $(FRONT) $(KERNEL) $(TARGET) $(STORE)
 TOOLS = src/tools/buffer.c src/tools/check.c src/tools/format.c src/tools/wire.c src/tools/mcp.c
 TOOLS += src/tools/http.c src/tools/service.c
@@ -32,7 +36,7 @@ SRC = src/main.c $(TOOLS) $(LIB)
 HEADERS = $(wildcard src/*.h src/front/*.h src/kernel/*.h src/store/*.h src/tools/*.h)
 
 .PHONY: build check check-clang check-store check-finite check-links check-lookup check-weights check-gguf check-stark-math check-stark clean check-tools check-service
-.PHONY: check-forward
+.PHONY: check-forward check-zk
 
 build: build/langc
 
@@ -47,6 +51,8 @@ build/langc: $(SRC) $(HEADERS) build/domain.c
 	$(HOST) $(CFLAGS) -DPETITION_STORE -o build/langc $(SRC) build/domain.c -lsqlite3
 
 check-clang: build/domain.c
+	$(CC) $(CLANG_FLAGS) test/zk.c test/zk_math.c test/zk_entropy.c
+	$(CC) $(CLANG_FLAGS) -DPETITION_ZK_READER test/forward_reader.c
 	$(CC) $(CLANG_FLAGS) test/forward.c test/forward_reader.c
 	$(CC) $(CLANG_FLAGS) -DPETITION_STORE $(SRC) gen/embed.c build/domain.c test/s2.c test/contract.c test/s3.c test/transactions.c test/links.c test/lookup.c test/weights.c test/gguf.c test/gguf_base.c test/stark_math.c test/stark.c test/stark_reader.c test/stark_sampler.c test/tools.c
 
@@ -59,7 +65,7 @@ check-tools: check-clang build/tools-test
 check-service: check-clang build/tools-test
 	build/tools-test --service
 
-build/s2-test: test/s2.c test/lookup_cli.h test/weight_cli.h test/weight_reader.h test/gguf_cli.h $(GGUF_TEST) build/langc test/stark_cli.h build/stark-reader test/forward_cli.h build/forward-reader
+build/s2-test: test/s2.c test/lookup_cli.h test/weight_cli.h test/weight_reader.h test/gguf_cli.h $(GGUF_TEST) build/langc test/stark_cli.h build/stark-reader test/forward_cli.h build/forward-reader test/zk_cli.h build/zk-reader
 	$(HOST) $(CFLAGS) -o $@ test/s2.c src/kernel/url.c $(LOOKUP) $(READER) src/gguf_unpack.c $(LOADER)
 
 build/contract: test/contract.c $(FRONT) $(KERNEL) $(TARGET) $(HEADERS) build/domain.c
@@ -142,11 +148,29 @@ build/forward-test: test/forward.c test/forward_integer.h test/forward_oracle.h 
 build/forward-reader: test/forward_reader.c test/weight_reader.h src/kernel/url.c $(LOOKUP) $(READER) src/gguf_unpack.c $(LOADER) $(STARK_COMMON) $(FORWARD_VERIFY) $(HEADERS)
 	$(HOST) $(CFLAGS) -o $@ test/forward_reader.c src/kernel/url.c $(LOOKUP) $(READER) src/gguf_unpack.c $(LOADER) $(STARK_COMMON) $(FORWARD_VERIFY)
 
+build/zk-math: test/zk_math.c src/zk_field.c $(HEADERS) | build/domain.c
+	$(HOST) $(CFLAGS) -o $@ test/zk_math.c src/zk_field.c
+
+build/zk-test: test/zk.c test/zk_relations.h $(ZK_TEST) src/zk_random.c $(HEADERS) | build/domain.c
+	$(HOST) $(CFLAGS) -o $@ test/zk.c $(ZK_TEST) src/zk_random.c
+
+build/zk-entropy: test/zk_entropy.c $(ZK_TEST) $(HEADERS) | build/domain.c
+	$(HOST) $(CFLAGS) -o $@ test/zk_entropy.c $(ZK_TEST)
+
+build/zk-reader: test/forward_reader.c test/weight_reader.h src/kernel/url.c $(LOOKUP) $(READER) src/gguf_unpack.c $(LOADER) $(STARK_COMMON) src/forward_claim.c $(ZK_VERIFY) $(HEADERS) | build/domain.c
+	$(HOST) $(CFLAGS) -DPETITION_ZK_READER -o $@ test/forward_reader.c src/kernel/url.c $(LOOKUP) $(READER) src/gguf_unpack.c $(LOADER) $(STARK_COMMON) src/forward_claim.c $(ZK_VERIFY)
+
+check-zk: check-clang build/zk-math build/zk-test build/zk-entropy build/s2-test
+	build/zk-math
+	build/zk-entropy
+	build/zk-test
+	build/s2-test --zk
+
 check-forward: check-clang build/forward-test build/s2-test
 	build/forward-test
 	build/s2-test --forward
 
-check: build/langc check-clang build/s2-test build/contract check-store build/links-test build/lookup-test build/weights-test build/gguf-test build/stark-math build/stark-test build/stark-sampler build/forward-test check-tools check-service
+check: build/langc check-clang build/s2-test build/contract check-store build/links-test build/lookup-test build/weights-test build/gguf-test build/stark-math build/stark-test build/stark-sampler build/forward-test build/zk-math build/zk-entropy build/zk-test check-tools check-service
 	sh test/gate.sh
 	TCC="$(HOST)" node test/regressions.js
 	node test/printer-regressions.js
@@ -158,6 +182,9 @@ check: build/langc check-clang build/s2-test build/contract check-store build/li
 	build/stark-sampler
 	build/stark-test
 	build/forward-test
+	build/zk-math
+	build/zk-entropy
+	build/zk-test
 	build/s2-test
 	build/contract
 

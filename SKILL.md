@@ -96,3 +96,8 @@ See [the trace format](docs/LOOKUP.md). Use public data for a
 [PTS1 proof](docs/STARK.md). It discloses the input token.
 Use the [PTF1 commands](docs/FORWARD.md#commands) for the
 integer calculation. PTF1 also discloses the intermediate values.
+
+For a private selection try [private.lang](examples/private.lang)
+and the [PTZ1 commands](docs/ZERO-KNOWLEDGE.md#commands). Keep the
+opening private. Supply the expected commitment and output to the
+verifier independently. The table and output remain public.

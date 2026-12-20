@@ -1,5 +1,33 @@
 # Validation
 
+## S13 checks
+
+Run `make check-zk` for [PTZ1](ZERO-KNOWLEDGE.md). The main
+`make check` gate also runs these tests. The private protocol
+uses a separate wire format and statement from PTS1 and PTF1.
+
+| Test | Local result |
+|---|---|
+| [Field and FRI](../test/zk_math.c) | 32,935 checks, including direct polynomial evaluation, folding coefficients and a degree-K refusal |
+| [Private execution](../test/zk.c) | 6,007 checks including the [equations and masking](../test/zk_relations.h), a 32-row table, empty output, stop at prediction 64 and a cleared buffer after a refused proof |
+| [Entropy failures](../test/zk_entropy.c) | The nonce, mask and leaf draws each failed closed with a test source |
+| [Commands](../test/zk_cli.h) | 28 commands, 0 failures, standalone and routed |
+| [Indexed example](../examples/private.lang) | 8 parsed, 8 typed, 2 laws discharged, canonical format and [reference JSON](../test/json/private.json) |
+
+The [separate verifier](../test/forward_reader.c) checks a public
+claim against PTZ1 without the opening, prover, entropy source,
+weight compiler or GGUF writer. It refuses a changed path.
+The private tests compare two fresh proofs of one commitment
+and two choices that return the same bytes. A change to the
+expected commitment must fail even when the output matches.
+
+On 2026-12-20 UTC the TinyCC and Clang builds each proved the
+same example for 65535 and `00ff`. Both proofs were 4,751,720
+bytes. Their 360-byte headers matched and the first root differed.
+Each build verified the other's file. The ASan and UBSan build
+also verified both. See the [limits](ZERO-KNOWLEDGE.md#security-boundary)
+before drawing any security conclusion from these checks.
+
 ## S12 checks
 
 Run `make check-forward` for the [integer proof](FORWARD.md).
@@ -24,6 +52,14 @@ accepted the example and refused a changed RMS divisor. It links
 without either prover, the PTF1 witness generator, the weight
 compiler or the GGUF writer. It uses the S7 reader to check
 the certificate.
+
+The review added [signed rounding checks](../test/forward.c).
+On row 1 the byte ff gives +3 in the first result lane and -3
+in the ninth. With divisor 2 these round to +2 and -2. The
+common lane and the first feedback lane give +1 and -1. Both
+round to zero. Check the four inputs and results. Change each
+rounded word separately and require `FW_AIR`. The updated suite
+has 1,312,669 checks and 176 expected refusals.
 
 The [integer reference](../test/forward_integer.h) reads the
 coefficients at fixed offsets. It uses all 64 lanes. It finds

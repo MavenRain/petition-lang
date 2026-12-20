@@ -1,5 +1,9 @@
 # petition-lang status
 
+S13 adds [PTZ1](ZERO-KNOWLEDGE.md) for a private address and
+public output. See the [checks](VALIDATION.md#s13-checks) and
+[security limits](ZERO-KNOWLEDGE.md#security-boundary).
+
 S12 adds the [integer forward proof](FORWARD.md) and
 [S12 checks](VALIDATION.md#s12-checks). PTF1 covers one
 public input to one profile 1 block. It includes a separate
@@ -14,6 +18,13 @@ readings. The [plan](PLAN.md#8-execution-proofs) gives the
 boundary for other architectures.
 
 ## What works
+
+- The [private verifier](../src/zk_verify.c) checks a masked
+  STARK with FRI for a randomized input commitment. It checks
+  the program and all reachable profile 1 outputs using the
+  existing certificate reader. It accepts standalone pairs and
+  checked GGUF routes. The [example](../examples/private.lang)
+  has two choices with the same public result.
 
 - The [forward verifier](../src/forward_verify.c) checks all
   integer rows, the field equations, quotient, nine ordered
@@ -171,8 +182,10 @@ specified public machine relation. The 1,399,240-byte PTF1
 proof discloses the token, output and integer intermediates.
 It covers hard SiLU, integer RMS and causal hard attention.
 It gives no result for softmax, smooth SiLU, other precision
-or execution across blocks. Private inputs, masking and the
-192-bit security target remain open.
+or execution across blocks. PTZ1 has a different statement.
+It masks the selected address and nonce. The public table and
+output may identify a unique row. Timing and local storage are
+outside the proof. The concrete 192-bit target remains open.
 
 No endpoint is deployed. Live requests and paid
 uses remain unmeasured. Do not infer demand or revenue from

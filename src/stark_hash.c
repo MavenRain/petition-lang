@@ -11,7 +11,14 @@ static uint64_t rotate(uint64_t x, unsigned k) {
   return (x<<k) | (x>>(64-k));
 }
 
-static void permute(uint64_t *a) {
+/* The math build links no ZK file, so this file clears its own
+   state. The volatile pointer keeps each store. */
+static void wipe(void *data, size_t size) {
+  volatile uint8_t *p = data;
+  while (size--) *p++ = 0;
+}
+
+void sp_permute(uint64_t *a) {
   static const uint64_t rc[24] = {
     UINT64_C(0x0000000000000001), UINT64_C(0x0000000000008082),
     UINT64_C(0x800000000000808a), UINT64_C(0x8000000080008000),
@@ -28,7 +35,7 @@ static void permute(uint64_t *a) {
   };
   static const unsigned to[] = {10,7,11,17,18,3,5,16,8,21,24,4,15,23,19,13,12,2,20,14,22,9,6,1};
   static const unsigned rho[] = {1,3,6,10,15,21,28,36,45,55,2,14,27,41,56,8,25,43,62,18,39,61,20,44};
-  uint64_t c[5], v;
+  uint64_t c[5], v, old;
   unsigned r, i, j;
   for (r = 0; r < 24; r++) {
     for (i = 0; i < 5; i++) c[i] = a[i]^a[i+5]^a[i+10]^a[i+15]^a[i+20];
@@ -38,7 +45,7 @@ static void permute(uint64_t *a) {
     }
     v = a[1];
     for (i = 0; i < 24; i++) {
-      uint64_t old = a[to[i]];
+      old = a[to[i]];
       a[to[i]] = rotate(v,rho[i]);
       v = old;
     }
@@ -48,6 +55,10 @@ static void permute(uint64_t *a) {
     }
     a[0] ^= rc[r];
   }
+  /* No lane from the last round stays on the stack. */
+  wipe(c,sizeof c);
+  wipe(&v,sizeof v);
+  wipe(&old,sizeof old);
 }
 
 static void absorb(Sponge *s, const uint8_t *p, size_t n) {
@@ -55,7 +66,7 @@ static void absorb(Sponge *s, const uint8_t *p, size_t n) {
   for (i = 0; i < n; i++) {
     s->lane[s->used/8] ^= (uint64_t)p[i] << (8*(s->used%8));
     if (++s->used == 96) {
-      permute(s->lane);
+      sp_permute(s->lane);
       s->used = 0;
     }
   }
@@ -83,6 +94,7 @@ void sp_hash(StarkDigest *out, unsigned purpose, const void *a, size_t na,
   part(&s,b,nb);
   s.lane[s.used/8] ^= UINT64_C(1) << (8*(s.used%8));
   s.lane[11] ^= UINT64_C(1) << 63;
-  permute(s.lane);
+  sp_permute(s.lane);
   for (i = 0; i < STARK_DIGEST; i++) out->bytes[i] = (uint8_t)(s.lane[i/8]>>(8*(i%8)));
+  wipe(&s,sizeof s);
 }

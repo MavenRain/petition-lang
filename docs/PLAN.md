@@ -131,6 +131,12 @@ It uses hard SiLU, integer RMS normalization and causal hard
 attention. This block has no softmax. A softmax profile still
 needs its own arithmetic, bounds, proof and version.
 
+[S13](ZERO-KNOWLEDGE.md) adds a zero-knowledge profile for the
+bounded execution. Recheck the public machine and integer results
+at every address. Prove the selection and the opening of a fresh
+input commitment using a masked STARK with FRI. Give the ideal
+oracle bounds separately from the concrete 192-bit quantum goal.
+
 ## 9. Agent adoption, discovery and funding
 
 Measure R9 on equivalent tasks. Report the tokenizer, inputs and counts
@@ -158,6 +164,7 @@ real provider, final pricing and live measurement open.
 | S10 | langc fmt, langc check --json, SKILL.md, langc mcp, README table and token comparison |
 | S11 | Discovery, funding files, one paid endpoint and use measurement |
 | S12 | [Integer forward-pass STARK with FRI](FORWARD.md) for profile 1 |
+| S13 | [Zero-knowledge execution](ZERO-KNOWLEDGE.md) for a private address, with public output and target |
 
 ## 11. Risks
 

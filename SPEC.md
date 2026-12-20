@@ -615,6 +615,26 @@ degrees, quotient, nine commitments and all six FRI folds.
 The proof has 1,399,240 bytes. Keep PTS1 separate. Both formats
 disclose the input. PTF1 also opens the intermediate values.
 
+### S13 zero-knowledge execution
+
+Use [PTZ version 1](docs/ZERO-KNOWLEDGE.md) for the private
+selection of an S6 input. Check every public address through
+stop using the S7 integer reader. Bind the whole target and, for
+an insertion, the same GGUF files, request, route and slot as
+PTF1. Keep the program, table, output length and bytes public.
+Supply an independent expected commitment to the selected token
+and a fresh 64-byte private nonce. The prover alone receives the
+opening. Never use the public PTS1 token digest for this relation.
+
+Require exactly one eligible selector and bind its token to the
+commitment inside the proof. Use the [masked STARK with FRI](docs/ZERO-KNOWLEDGE.md#protocol)
+with 24 batches, a disjoint evaluation coset, fresh blindings
+and 2,048 salted openings. Keep PTS1 and PTF1 unchanged. PTZ1
+has its own field, frame and [error analysis](docs/ZERO-KNOWLEDGE.md#ideal-soundness).
+An output with only one matching address reveals the choice.
+Distinguish the ideal oracle result from a security claim for
+the noninteractive implementation.
+
 ## 8. Host, store and updates
 
 TinyCC is the host. [PIN](PIN) lists the tested tool versions. See the
@@ -781,9 +801,10 @@ The confirmed readings have the following effects.
   needed to check the selected real base.
 - O5. PTS1 checks a public machine run. PTF1 checks a public
   integer forward pass for one profile 1 block. Keep the
-  192-bit target for the broader analysis. Private inputs,
-  masking and a security proof for the concrete system remain
-  open. The full-opening results do not cover sampled checks.
+  192-bit target for the broader analysis. PTZ1 adds private
+  input masking for this bounded relation. A concrete quantum
+  security proof remains open. The full-opening results do
+  not cover sampled checks.
 - O6. The [S11 fixture](docs/SERVICE.md) selects a test provider
   and a provisional price. Q10 defers hosting. The real provider,
   final price and live use counts remain open. Measure use before
@@ -806,6 +827,7 @@ The confirmed readings have the following effects.
 | S10 | Agent tools, examples and a measured token comparison |
 | S11 | Discovery, funding information, one priced endpoint and use counts |
 | S12 | [Integer forward STARK with FRI](docs/FORWARD.md) and [public checks](docs/VALIDATION.md#s12-checks) |
+| S13 | [Zero-knowledge execution](docs/ZERO-KNOWLEDGE.md) and [private selection checks](docs/VALIDATION.md#s13-checks) |
 
 S1 completed on 2026-12-18 UTC. The [host probes](probe/CAPABILITY.md)
 and [kit gate](docs/VALIDATION.md) passed. The selected standalone

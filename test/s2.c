@@ -3,17 +3,20 @@
 #define _POSIX_C_SOURCE 200809L
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 extern char **environ;
+#include "zk.h"
 #define CLI "build/langc"
 #define MAX_N "18446744073709551615"
-#define CAP (1399240 + 2) /* PTF1, one excess byte and a terminator. */
+#define CAP (ZK_PROOF_SIZE + 2) /* PTZ1, one excess byte and a terminator. */
 static char out[CAP], err[CAP], buf[CAP], previous[4096];
 static char tmp[] = "build/s2-XXXXXX", dst[128], src[128];
 static const char sentinel[] = "existing destination\n\0tail";
@@ -37,14 +40,18 @@ static size_t read_all(FILE *f, char *data) {
   return n;
 }
 
-static int run(char *const args[]) {
+/* With sealed set, stdout is read-only and each write to it fails. */
+static int run_io(char *const args[], const char *input, int sealed) {
   FILE *o = tmpfile(), *e = tmpfile();
   posix_spawn_file_actions_t act;
   pid_t child;
   int status;
   size_t n, m;
   need(o && e && !posix_spawn_file_actions_init(&act), "spawn actions");
-  need(!posix_spawn_file_actions_adddup2(&act, fileno(o), 1), "redirect stdout");
+  if (input)
+    need(!posix_spawn_file_actions_addopen(&act,0,input,O_RDONLY,0), "redirect stdin");
+  need(!(sealed ? posix_spawn_file_actions_addopen(&act,1,"/dev/null",O_RDONLY,0)
+                : posix_spawn_file_actions_adddup2(&act, fileno(o), 1)), "redirect stdout");
   need(!posix_spawn_file_actions_adddup2(&act, fileno(e), 2), "redirect stderr");
   need(!posix_spawn(&child, args[0], &act, NULL, args, environ), "spawn");
   posix_spawn_file_actions_destroy(&act);
@@ -54,11 +61,15 @@ static int run(char *const args[]) {
   output_size = n;
   need((!strcmp(args[1], "trace") || !strcmp(args[1], "weights") ||
         !strcmp(args[1], "certificate") || !strcmp(args[1], "prove-trace") ||
-        !strcmp(args[1], "prove-forward") ||
+        !strcmp(args[1], "prove-forward") || !strcmp(args[1], "prove-zk") ||
         n == strlen(out)) && m == strlen(err), "unexpected NUL");
   cases++;
   return WEXITSTATUS(status);
 }
+
+static int run_input(char *const args[], const char *input) { return run_io(args,input,0); }
+
+static int run(char *const args[]) { return run_input(args,NULL); }
 
 static void verify(int ok, const char *file, const char *mode, const char *want) {
   if (ok) return;
@@ -473,6 +484,7 @@ static void links(void) {
 #include "gguf_cli.h"
 #include "stark_cli.h"
 #include "forward_cli.h"
+#include "zk_cli.h"
 
 int main(int argc, char **argv) {
   int finite = argc == 2 && !strcmp(argv[1], "--finite");
@@ -482,9 +494,10 @@ int main(int argc, char **argv) {
   int only_gguf = argc == 2 && !strcmp(argv[1], "--gguf");
   int only_stark = argc == 2 && !strcmp(argv[1], "--stark");
   int only_forward = argc == 2 && !strcmp(argv[1], "--forward");
+  int only_zk = argc == 2 && !strcmp(argv[1], "--zk");
   baseline = argc == 2 && !strcmp(argv[1], "--baseline");
   need(argc == 1 || baseline || finite || only_links || only_lookup ||
-       only_weights || only_gguf || only_stark || only_forward, "usage");
+       only_weights || only_gguf || only_stark || only_forward || only_zk, "usage");
   need(mkdtemp(tmp) != NULL, "test directory");
   snprintf(dst, sizeof dst, "%s/out.json", tmp);
   snprintf(src, sizeof src, "%s/output.lang", tmp);
@@ -506,6 +519,7 @@ int main(int argc, char **argv) {
   if (argc == 1 || only_gguf) gguf_cli();
   if (argc == 1 || only_stark) stark_cli();
   if (argc == 1 || only_forward) forward_cli();
+  if (argc == 1 || only_zk) zk_cli();
   need(!rmdir(tmp), "test directory removal");
   return failures != 0;
 }

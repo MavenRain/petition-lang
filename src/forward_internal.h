@@ -48,6 +48,8 @@ typedef struct {
 } FwWork;
 
 ForwardError fw_select(StarkTarget *pair, const ForwardTarget *target);
+ForwardError fw_checked_route(StarkTarget *pair, const ForwardTarget *target);
+ForwardError fw_bind_route(uint8_t *header, const ForwardTarget *target);
 ForwardError fw_statement(FwStatement *s, const ForwardTarget *target, const StarkClaim *claim);
 ForwardError fw_witness(const RomBlock *block, unsigned token, uint8_t *rows);
 int fw_rows(FwWork *w, const FwStatement *s, const uint8_t *rows);

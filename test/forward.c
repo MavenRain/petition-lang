@@ -168,6 +168,26 @@ static void statements(void) {
   store_digest(w.bytes,w.size,c.bytes+96);
 }
 
+/* Row 1 consumes 00 and emits ff. Check the signs before changing
+   the rounded lanes. Both signs of a half must round to even. */
+static void half_ties(void) {
+  static const struct {
+    unsigned source, result;
+    int numerator, rounded;
+  } ties[] = {
+    {56,358,1,0}, {57,359,-1,0},
+    {340,367,3,2}, {348,375,-3,-2}
+  };
+  const uint8_t *row = proof.bytes+360+1270;
+  unsigned i;
+  MUST(be(row+4,2) == 0 && be(row+6,2) == 255 && be(row+2*350,2) == 2);
+  for (i = 0; i < sizeof ties/sizeof *ties; i++) {
+    MUST(be(row+2*ties[i].source,2) == (uint16_t)ties[i].numerator &&
+         be(row+2*ties[i].result,2) == (uint16_t)ties[i].rounded);
+    flip(360+1270+2*ties[i].result+1,FW_AIR);
+  }
+}
+
 static void openings(void) {
   static const unsigned cells[] = {
     0,1,2,3,4,5,6,7,13,14,22,23,24,25,32,40,41,42,43,44,45,46,47,48,49,
@@ -177,7 +197,7 @@ static void openings(void) {
   unsigned i;
   for (i = 0; i < sizeof cells/sizeof *cells; i++) flip(361+2*cells[i],FW_AIR);
   flip(360+1270+5,FW_AIR);       /* Feedback after zero. */
-  flip(360+1270+2*367+1,FW_AIR); /* Negative half tie. */
+  half_ties();
   flip(360+1270+2*212+3,FW_AIR); /* Second activation. */
   flip(360+2540+6,FW_AIR);       /* Missing stop. */
   flip(360+2540+9,FW_AIR);       /* Restart after stop. */

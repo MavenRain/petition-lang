@@ -52,6 +52,7 @@ void fq_write(uint8_t *p, Fq x);
 int sp_domain(SpDomain *d);
 void sp_extend(Fp *v, const SpDomain *d, unsigned known);
 int sp_degree(const Fp *v, const SpDomain *d, unsigned limit);
+void sp_permute(uint64_t *a);
 void sp_hash(StarkDigest *out, unsigned purpose, const void *a, size_t na,
              const void *b, size_t nb);
 void sp_leaf(StarkDigest *out, unsigned id, unsigned i, const uint8_t *p, size_t n);
@@ -60,6 +61,8 @@ void sp_trace_root(StarkDigest *out, const SpTrace *trace);
 void sp_pair_root(StarkDigest *out, unsigned id, const Fq *v, unsigned n);
 int sp_challenge(Fq *out, const SpStatement *s, const StarkDigest *roots, unsigned used);
 
+int sp_prepared(const RomProgram *p);
+void sp_identify(StarkDigest *id, const RomProgram *p);
 StarkError sp_statement(SpStatement *s, const StarkTarget *target, const StarkClaim *expected);
 void sp_rows(SpTrace *t, const uint8_t *rows);
 int sp_air(const SpTrace *t, const SpStatement *s);
