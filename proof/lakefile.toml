@@ -1,0 +1,7 @@
+name = "petitionPrivacy"
+version = "0.1.0"
+defaultTargets = ["PetitionPrivacy"]
+
+[[lean_lib]]
+name = "PetitionPrivacy"
+moreLeanArgs = ["-DwarningAsError=true"]

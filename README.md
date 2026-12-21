@@ -16,6 +16,10 @@ acceptance is below `2^-257` over at most `2^192` offers and
 a separate assumption on the Keccak generator. Use `langc zk4`.
 A saved exchange cannot verify a later claim.
 
+Run `make check-privacy` for the [conditional privacy theorem](proof/README.md)
+and its implementation checks. The [two-server study](docs/SHARING.md)
+examines exact privacy with private channels and noncolluding parties.
+
 For proof files select [PTZ3](docs/POST-QUANTUM.md) with
 `--ptz3` on both `prove-zk` and `verify-zk`. Its bound below
 `2^-208` at `2^192` total queries assumes quantum random oracles.

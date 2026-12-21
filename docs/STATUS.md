@@ -4,8 +4,11 @@
 all three disclosures under the [verifier conditions](LIVE.md#statistical-soundness).
 Its value and point commitments have statistical binding for
 the fixed Keccak implementation. [Privacy](LIVE.md#privacy)
-assumes a generator bound and an honest verifier. See
-[the checks](VALIDATION.md#ptz4-checks) and [limits](LIVE.md#operational-limits).
+assumes a generator bound and an honest verifier. See the
+[conditional theorem](../proof/README.md), [checks](VALIDATION.md#ptz4-checks)
+and [limits](LIVE.md#operational-limits). The [two-server study](SHARING.md)
+requires private channels and a different trust model. The CLI
+continues to use PTZ4 for live proofs.
 
 [PTZ3](POST-QUANTUM.md) adds an opt-in quantum random-oracle
 bound for the three private claims. Use `--ptz3` at both ends.

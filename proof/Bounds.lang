@@ -1,0 +1,42 @@
+-- PTZ4 lifetime arithmetic. Each unit is 2^-256.
+def traceSize : Nat := 4096
+def fixed : Nat := natMul 64 48
+def lanes : Nat := 16
+def wide : Nat := 311
+def coordinates : Nat := natAdd (natAdd wide (natMul 2 lanes)) 56
+def maskWords : Nat := natMul 512 traceSize
+def maskDraws : Nat := natAdd (natMul wide (natSub traceSize fixed)) (natMul lanes (natSub (natMul 4 traceSize) 1))
+def equationDraws : Nat := natAdd (natAdd (natMul 2 156) (natAdd 50 (natMul 2 14))) (natAdd 3 fixed)
+-- For a words and b draws, use 4*(a+1-b)-a rejection bits.
+def maskBits : Nat := natSub (natMul 4 (natSub (natAdd maskWords 1) maskDraws)) maskWords
+def keyBits : Nat := natSub (natMul 4 (natSub (natAdd 1024 1) (natSub coordinates 1))) 1024
+def equationBits : Nat := natSub (natMul 4 (natSub (natAdd 6144 1) equationDraws)) 6144
+def friBits : Nat := natSub (natMul 4 (natSub (natAdd 96 1) 12)) 96
+def padBits : Nat := natSub (natMul 4 (natSub (natAdd 672 1) coordinates)) 672
+-- natSub floors at zero, so a sub-unit cost rounds up to one.
+def masks : Nat := fold (fun (x : Nat) => natMul x 2) 1 (natSub 256 maskBits)
+def key : Nat := fold (fun (x : Nat) => natMul x 2) 1 (natSub 256 keyBits)
+def equation : Nat := fold (fun (x : Nat) => natMul x 2) 1 (natSub 256 equationBits)
+def fri : Nat := fold (fun (x : Nat) => natMul x 2) 1 (natSub 256 friBits)
+def pad : Nat := fold (fun (x : Nat) => natMul x 2) 1 (natSub 256 padBits)
+-- The single-sample hypothesis supplies 246 bits.
+def sample : Nat := fold (fun (x : Nat) => natMul x 2) 1 (natSub 256 246)
+-- Opened points pay for a test, unopened points for a replacement.
+def points : Nat := natMul 32768 (natAdd sample pad)
+def tapes : Nat := natAdd (natAdd masks key) (natMul lanes (natAdd (natMul 2 equation) fri))
+def attempt : Nat := natMul 2 (natAdd points tapes)
+def limit : Nat := fold (fun (x : Nat) => natMul x 2) 1 32
+-- Parameters count unspent slots, so subtraction ranges over
+-- every legal usage. Zero remaining gives the maximum charge.
+def spent : (left : Nat) -> Nat := fun (left : Nat) => natSub limit left
+def charge : (attemptsLeft : Nat) -> (inputsLeft : Nat) -> (resultsLeft : Nat) -> Nat := fun (a : Nat) (i : Nat) (o : Nat) => natAdd (natMul (spent a) attempt) (natMul (natAdd (spent i) (spent o)) sample)
+def lifetime : Nat := charge 0 0 0
+-- A Nat fits only when it is strictly below 2^64.
+-- In units of 2^-256, multiplying by 32 tests a 2^-197 limit.
+def simulation197 : Nat := natMul 32 lifetime
+def comparison196 : Nat := natMul 16 (natMul 2 lifetime)
+-- Each real view has its own unused slots and joint host allowance.
+def host : Nat := fold (fun (x : Nat) => natMul x 2) 1 62
+def real : (a : Nat) -> (i : Nat) -> (o : Nat) -> (unusedHost : Nat) -> Nat := fun (a : Nat) (i : Nat) (o : Nat) (h : Nat) => natAdd (charge a i o) (natSub host h)
+def comparison : (a : Nat) -> (i : Nat) -> (o : Nat) -> (h : Nat) -> (b : Nat) -> (j : Nat) -> (p : Nat) -> (k : Nat) -> Nat := fun (a : Nat) (i : Nat) (o : Nat) (h : Nat) (b : Nat) (j : Nat) (p : Nat) (k : Nat) => natAdd (real a i o h) (real b j p k)
+def comparison192 : Nat := comparison 0 0 0 0 0 0 0 0

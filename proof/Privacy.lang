@@ -1,0 +1,12 @@
+-- A single bit under XOR, used in both the ID and the two-server query.
+def Bit : U 0 := fiber 54 2
+def XorBit : Monoid Bit := monoidOf Bit 0 (rows (row 0 1) (row 1 0)) (row 0 1)
+-- For masks a and b send coin r to b XOR (a XOR r).
+-- The first component checks the view. The second checks the inverse.
+def relabel : Path (On (Member XorBit) (On (Member XorBit) (On (Member XorBit) (Together (Member XorBit) (Member XorBit))))) (fun a b r => together (times b (times b (times a r))) (times a (times b (times b (times a r))))) (fun a b r => together (times a r) r) := refl
+-- Combine the two answer bits after processing a public one bit.
+-- A public zero bit leaves both accumulators unchanged.
+def accumulate : Path (On (Member XorBit) (On (Member XorBit) (On (Member XorBit) (On (Member XorBit) (Member XorBit))))) (fun u v q s => times (times u q) (times v (times q s))) (fun u v q s => times (times u v) s) := refl
+-- Given a local answer bit and the released bit a XOR b, simulate
+-- the other answer. Check both choices of the observed server.
+def disclosed : Path (On (Member XorBit) (On (Member XorBit) (Together (Member XorBit) (Member XorBit)))) (fun a b => together (times a (times a b)) (times b (times a b))) (fun a b => together b a) := refl

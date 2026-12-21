@@ -11,6 +11,19 @@ checks. These commands exercise software behavior and arithmetic.
 The [generator assumption](LIVE.md#generator-assumption) and
 quality of system randomness remain external to the tests.
 
+`make check` and `make check-zk` include `make check-privacy-laws`.
+Expect five parsed and typed definitions and three discharged laws
+in [Privacy.lang](../proof/Privacy.lang). [Bounds.lang](../proof/Bounds.lang)
+uses the kit profile, with 32 definitions and zero discharged laws.
+It checks the lifetime totals using overflow preflight. For the [full theorem](../proof/README.md)
+run `make check-privacy` with the pinned Lean toolchain installed.
+This also checks the two-server model, compares six exact integers
+between Petition and Lean and compares ten full
+hex strings from the C and Lean implementations. Each of two
+public seeds supplies three generator samples and the two widths
+of point commitment. Together these encode 11,416 bytes.
+The comparison includes rejected field words and every tag coordinate.
+
 | Check | Local result on 2026-12-20 UTC |
 |---|---|
 | [Keccak-f](../test/keccak.c) | All 1,600 basis vectors, 32 inputs per chi row and bit, 24 round constants and all 25 lanes of the NIST SHA3-512 example matched |

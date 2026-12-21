@@ -39,7 +39,7 @@ SRC = src/main.c $(TOOLS) $(LIB)
 HEADERS = $(wildcard src/*.h src/front/*.h src/kernel/*.h src/store/*.h src/tools/*.h)
 
 .PHONY: build check check-clang check-store check-finite check-links check-lookup check-weights check-gguf check-stark-math check-stark clean check-tools check-service
-.PHONY: check-forward check-zk
+.PHONY: check-forward check-zk check-privacy-laws check-privacy
 
 build: build/langc
 
@@ -54,7 +54,7 @@ build/langc: $(SRC) $(HEADERS) build/domain.c
 	$(HOST) $(CFLAGS) -DPETITION_STORE -o build/langc $(SRC) build/domain.c -lsqlite3
 
 check-clang: build/domain.c
-	$(CC) $(CLANG_FLAGS) test/keccak.c test/zk.c test/zk_math.c test/zk_entropy.c test/zk3_budget.c test/zk4.c test/zk4_reader.c test/zk4_scrub.c
+	$(CC) $(CLANG_FLAGS) test/keccak.c test/zk.c test/zk_math.c test/zk_entropy.c test/zk3_budget.c test/zk4.c test/zk4_reader.c test/zk4_scrub.c proof/test/vectors.c
 	$(CC) $(CLANG_FLAGS) -DPETITION_ZK_READER test/forward_reader.c
 	$(CC) $(CLANG_FLAGS) test/forward.c test/forward_reader.c
 	$(CC) $(CLANG_FLAGS) -DPETITION_STORE $(SRC) gen/embed.c build/domain.c test/s2.c test/contract.c test/s3.c test/transactions.c test/links.c test/lookup.c test/weights.c test/gguf.c test/gguf_base.c test/stark_math.c test/stark.c test/stark_reader.c test/stark_sampler.c test/tools.c
@@ -178,7 +178,37 @@ build/zk-reader: test/forward_reader.c test/weight_reader.h $(ZK_READER) $(HEADE
 build/zk4-reader: test/zk4_reader.c $(ZK_READER) $(ZK4_VERIFY) src/zk_random.c $(HEADERS) | build/domain.c
 	$(HOST) $(CFLAGS) -o $@ test/zk4_reader.c $(ZK_READER) $(ZK4_VERIFY) src/zk_random.c
 
-check-zk: check-clang build/zk-math build/zk-test build/zk-entropy build/zk3-budget build/zk4-test build/zk4-scrub build/s2-test build/keccak
+check-privacy-laws: build/langc
+	build/langc fmt --check proof/Privacy.lang
+	out=$$(build/langc check --json proof/Privacy.lang) && printf '%s\n' "$$out" && [ "$$out" = '{"schema":"petition-check-v1","ok":true,"profile":"kernel","counts":{"parsed":5,"typed":5,"laws_discharged":3},"diagnostics":[]}' ]
+	build/langc fmt --check proof/Bounds.lang
+	out=$$(build/langc check --json proof/Bounds.lang) && printf '%s\n' "$$out" && [ "$$out" = '{"schema":"petition-check-v1","ok":true,"profile":"kit","counts":{"parsed":32,"typed":32,"laws_discharged":0},"diagnostics":[]}' ]
+
+build/zk4-vectors: proof/test/vectors.c $(ZK_TEST) $(ZK4) src/zk_random.c $(HEADERS) | build/domain.c
+	$(HOST) $(CFLAGS) -o $@ proof/test/vectors.c $(ZK_TEST) $(ZK4) src/zk_random.c
+
+# The full conditional theorem uses the toolchain pinned under proof/.
+check-privacy: check-privacy-laws build/zk3-budget build/zk4-vectors
+	$(CC) $(CLANG_FLAGS) proof/test/vectors.c
+	build/zk3-budget
+	cd proof && lake build
+	cd proof && lake env lean -DwarningAsError=true test/Checks.lean
+	build/langc eval proof/Bounds.lang lifetime > build/zk4-bounds.lang.txt
+	build/langc eval proof/Bounds.lang simulation197 >> build/zk4-bounds.lang.txt
+	build/langc eval proof/Bounds.lang comparison196 >> build/zk4-bounds.lang.txt
+	build/langc eval proof/Bounds.lang comparison192 >> build/zk4-bounds.lang.txt
+	build/langc eval proof/Bounds.lang charge 4294967296 4294967296 4294967296 >> build/zk4-bounds.lang.txt
+	build/langc eval proof/Bounds.lang comparison 0 0 0 0 4294967295 4294967294 4294967293 4611686018427387904 >> build/zk4-bounds.lang.txt
+	(cd proof && lake env lean -DwarningAsError=true test/Bounds.lean) > build/zk4-bounds.lean.txt
+	cmp build/zk4-bounds.lang.txt build/zk4-bounds.lean.txt
+	build/zk4-vectors > build/zk4-vectors.c.txt
+	(cd proof && lake env lean -DwarningAsError=true test/Vectors.lean) > build/zk4-vectors.lean.txt
+	cmp build/zk4-vectors.c.txt build/zk4-vectors.lean.txt
+	rm -f build/zk4-bounds.lang.txt build/zk4-bounds.lean.txt build/zk4-vectors.c.txt build/zk4-vectors.lean.txt
+
+check check-zk: check-privacy-laws
+
+check-zk: check-clang build/zk-math build/zk-test build/zk-entropy build/zk3-budget build/zk4-test build/zk4-scrub build/zk4-vectors build/s2-test build/keccak
 	build/keccak
 	build/zk3-budget
 	build/zk-math
@@ -192,7 +222,7 @@ check-forward: check-clang build/forward-test build/s2-test
 	build/forward-test
 	build/s2-test --forward
 
-check: build/langc check-clang build/s2-test build/contract check-store build/links-test build/lookup-test build/weights-test build/gguf-test build/stark-math build/stark-test build/stark-sampler build/forward-test build/zk-math build/zk-entropy build/zk-test build/zk3-budget build/zk4-test build/zk4-scrub build/keccak check-tools check-service
+check: build/langc check-clang build/s2-test build/contract check-store build/links-test build/lookup-test build/weights-test build/gguf-test build/stark-math build/stark-test build/stark-sampler build/forward-test build/zk-math build/zk-entropy build/zk-test build/zk3-budget build/zk4-test build/zk4-scrub build/zk4-vectors build/keccak check-tools check-service
 	build/keccak
 	build/zk3-budget
 	sh test/gate.sh

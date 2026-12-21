@@ -11,7 +11,7 @@ secret verification key. Each message is classical.
 | Question | Result | Conditions |
 |---|---|---|
 | Can a quantum prover persuade the verifier of a false lookup, or change a committed value? | Probability below `2^-257` for **any** such event in at most `2^192` offers and `2^192` attempts | Fresh independent uniform verifier coins, the verifier's own offer, exact fixed statement, correct implementation |
-| Does the wire reveal more than the agreed public information? | Honest verifier simulation advantage below `2^-197` over at most `2^32` sessions | Fresh private randomness, the [generator assumption](#generator-assumption) and the stated disclosure rules |
+| Does the wire reveal more than the agreed public information? | Honest verifier simulation advantage below `2^-197` over at most `2^32` sessions (including discarded draws and interrupted attempts) and as many input and result issuances each | Ideal fresh independent uniform private and verifier randomness, the [generator assumption](#generator-assumption), the stated disclosure rules and correct implementation |
 | Does an archived exchange prove anything to a new verifier? | No | Run the protocol again |
 | Can I apply these bounds to a PTZ3 file? | No | [PTZ3](POST-QUANTUM.md) uses a separate quantum random-oracle model |
 
@@ -528,6 +528,12 @@ here under the stated verifier and implementation conditions.
 See the [integer upper-bound checks](../test/zk4_budget.h).
 
 ## Privacy
+
+The [formal proof](../proof/README.md#the-theorem) gives the conditional
+simulation and comparison bounds below. It lists the [remaining
+assumptions](../proof/README.md#what-remains-external). A separate
+[two-server lookup](SHARING.md) obtains perfect privacy for a different
+service using secret shares and private channels.
 
 This section concerns a verifier that follows the protocol and a
 possibly quantum observer of that verifier's view. It covers an
