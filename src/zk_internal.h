@@ -47,9 +47,9 @@ typedef char Z3SizeCheck[(Z3_Q == Z_K-64*24 &&
 enum {
   Z_TOKEN=32, Z_LEAF, Z_NODE, Z_STATEMENT, Z_CHALLENGE, Z_RESPONSE, Z_FRI, Z_QUERY,
   Z_VALUE, Z_BLIND, Z_SECOND, Z_POLICY,
-  Z3_LEAF=48, Z3_NODE, Z3_FIRST, Z3_FINAL
+  Z3_LEAF=48, Z3_NODE, Z3_FIRST, Z3_FINAL, Z4_OFFER=64
 };
-typedef enum { Z_LEGACY, Z_PTZ3 } ZSuite;
+typedef enum { Z_LEGACY, Z_PTZ3, Z_PTZ4 } ZSuite;
 typedef enum { Z_PUBLIC, Z_COMMITTED, Z_PREDICATE } ZMode;
 typedef struct {
   ZMode mode;
@@ -86,6 +86,7 @@ typedef struct { Zp root[2*Z_N]; } ZDomain;
 typedef struct { Zp v[Z3_MAX_COLS]; } ZPoint;
 typedef struct {
   ZLayout layout;
+  const struct Z4Boundary *live;
   uint8_t header[Z_HEADER2];
   uint64_t start[25], stop[12];
   uint64_t prefixes[LOOKUP_ROWS][25], result[12];
@@ -108,6 +109,9 @@ typedef struct {
   Zp row[Z_N], first[Z_N], last[Z_N], iota[Z_N], select[Z_N];
   Zp gate[Z_WIDTH], binary[25], initial[25], final[12], count, valid;
   Zp mix[Z_WIDTH], scale, constant;
+  /* The live circuit checks two full output blocks in one trace. */
+  Zp middle[Z_N], block[2][14];
+  int live;
 } ZCircuit;
 typedef struct {
   ZCircuit input, output;

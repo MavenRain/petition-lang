@@ -1,16 +1,7 @@
 /* The private verifier links without witness generation, randomness
    or either public prover. Authenticate the openings before the FFTs. */
-#include "zk_internal.h"
-
-typedef struct {
-  ZDomain domain;
-  ZChallenge challenge;
-  unsigned index[Z3_Q];
-  ZPoint point[Z3_Q];
-  ZFirst seed;
-  ZFinal response;
-  Zp values[Z_N], folded[2*Z_K];
-} ZVerifier;
+#include "zk_work.h"
+#include "zk4_internal.h"
 
 static ZkError authenticate(ZVerifier *v, const uint8_t *proof, const ZLayout *shape) {
   unsigned i;
@@ -39,7 +30,9 @@ static ZkError verify_lane(ZVerifier *v, const uint8_t *reply, const ZLayout *sh
   ZCoins coins;
   Zp beta[Z_LOG], *f = v->values;
   unsigned i;
-  if (shape->suite == Z_PTZ3)
+  if (shape->suite == Z_PTZ4)
+    z_stream(&coins,v->response.bytes+Z4_Q+lane*Z4_BETA,Z4_BETA);
+  else if (shape->suite == Z_PTZ3)
     z_stream(&coins,v->response.bytes+Z3_INDICES+lane*Z3_BETA,Z3_BETA);
   else z_coins(&coins,&v->response.seed,Z_FRI,lane);
   if (!z_sample(&coins,beta,Z_LOG)) return ZK_BUDGET;
@@ -47,8 +40,8 @@ static ZkError verify_lane(ZVerifier *v, const uint8_t *reply, const ZLayout *sh
   memcpy(v->folded,f,sizeof v->folded);
   if (!z_fold(&v->domain,v->folded,beta)) return ZK_FOLD;
   z_interpolate(&v->domain,f,2*Z_K);
-  /* PTZ3 fixes the degree independently of the fold coins. */
-  if (shape->suite == Z_PTZ3 && !z_low_degree(f)) return ZK_FOLD;
+  /* The two later versions check the degree independently of FRI. */
+  if (shape->suite != Z_LEGACY && !z_low_degree(f)) return ZK_FOLD;
   memset(f+2*Z_K,0,(Z_N-2*Z_K)*sizeof *f);
   z_evaluate(&v->domain,f,Z_N);
   for (i = 0; i < shape->queries; i++)
@@ -65,13 +58,26 @@ static ZkError verify_lane(ZVerifier *v, const uint8_t *reply, const ZLayout *sh
   return ZK_OK;
 }
 
+ZkError z_check_replies(ZVerifier *v, const ZStatement *s, const uint8_t *replies) {
+  unsigned lane;
+  for (lane = 0; lane < s->layout.lanes; lane++) {
+    ZkError e;
+    if (!z_challenge(&v->challenge,&v->domain,s,&v->seed,lane)) return ZK_BUDGET;
+    e = verify_lane(v,replies+lane*Z_STRIDE,&s->layout,lane);
+    if (e != ZK_OK) return e;
+  }
+  return ZK_OK;
+}
+
 ZkError z_verify(const ForwardTarget *target, const ZClaim *expected,
                  const uint8_t *proof, size_t size) {
   ZStatement s;
   ZVerifier *v;
-  unsigned lane;
   ZkError e;
-  if (!proof || size != z_layout(expected->mode,expected->suite).size) return ZK_SIZE;
+  if (!proof) return ZK_SIZE;
+  if (!expected) return ZK_INPUT;
+  if (expected->suite != Z_LEGACY && expected->suite != Z_PTZ3) return ZK_HEADER;
+  if (size != z_layout(expected->mode,expected->suite).size) return ZK_SIZE;
   e = z_statement(&s,target,expected);
   if (e != ZK_OK) {
     zk_forget(&s,sizeof s);
@@ -90,10 +96,7 @@ ZkError z_verify(const ForwardTarget *target, const ZClaim *expected,
   z_response(&v->response,&v->seed,proof,&s.layout);
   e = z_queries(v->index,&v->response,&s.layout) ? authenticate(v,proof,&s.layout) : ZK_BUDGET;
   if (e == ZK_OK && !z_domain(&v->domain)) e = ZK_BUDGET;
-  for (lane = 0; lane < s.layout.lanes && e == ZK_OK; lane++) {
-    if (!z_challenge(&v->challenge,&v->domain,&s,&v->seed,lane)) e = ZK_BUDGET;
-    else e = verify_lane(v,proof+s.layout.reply+lane*Z_STRIDE,&s.layout,lane);
-  }
+  if (e == ZK_OK) e = z_check_replies(v,&s,proof+s.layout.reply);
   if (e != ZK_OK) {
     zk_forget(v,sizeof *v);
     zk_forget(&s,sizeof s);

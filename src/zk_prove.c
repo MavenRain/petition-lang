@@ -1,19 +1,6 @@
 /* No plain row, nonce or unblinded polynomial is serialized. */
-#include "zk_internal.h"
-
-typedef struct {
-  ZLayout shape;
-  ZDomain domain;
-  ZPoint point[Z_N];
-  ZChallenge challenge;
-  Zp v[Z_N], pool[4096];
-  unsigned used, fills;
-  uint8_t salt[Z_N*Z3_SALT];
-  ZDigest tree[2*Z_N];
-  unsigned index[Z3_Q];
-  ZFirst seed;
-  ZFinal response;
-} ZProver;
+#include "zk_work.h"
+#include "zk4_internal.h"
 
 static int random_fields(ZProver *p, Zp *v, unsigned n) {
   unsigned i = 0;
@@ -34,14 +21,15 @@ static void column(ZProver *p, unsigned col) {
   for (j = 0; j < Z_N; j++) p->point[j].v[col] = p->v[j];
 }
 
-static int encode(ZProver *p) {
+int z_encode(ZProver *p) {
   unsigned col, b, t;
+  unsigned rounds = p->shape.suite == Z_PTZ4 ? Z4_ROUNDS : 24;
   p->used = 4096;
   p->fills = 0;
   for (col = 0; col < p->shape.width; col++) {
     for (b = 0; b < 64; b++) {
-      for (t = 0; t < 24; t++) p->v[64*b+t] = p->point[64*b+t].v[col];
-      if (!random_fields(p,p->v+64*b+24,40)) return 0;
+      for (t = 0; t < rounds; t++) p->v[64*b+t] = p->point[64*b+t].v[col];
+      if (!random_fields(p,p->v+64*b+rounds,64-rounds)) return 0;
     }
     z_extend(&p->domain,p->v);
     column(p,col);
@@ -104,11 +92,10 @@ static ZkError open_points(ZProver *p, uint8_t *proof) {
   return ZK_OK;
 }
 
-static ZkError respond(ZProver *p, const ZStatement *s, uint8_t *proof) {
+ZkError z_replies(ZProver *p, const ZStatement *s, uint8_t *out) {
   unsigned lane, i;
-  z_seed(&p->seed,proof,s);
   for (lane = 0; lane < p->shape.lanes; lane++) {
-    uint8_t *reply = proof+p->shape.reply+lane*Z_STRIDE;
+    uint8_t *reply = out+lane*Z_STRIDE;
     if (!z_challenge(&p->challenge,&p->domain,s,&p->seed,lane)) return ZK_BUDGET;
     for (i = 0; i < 2*Z_K; i++)
       p->v[i] = z_blend(&p->challenge,p->point+4*i,lane);
@@ -120,6 +107,14 @@ static ZkError respond(ZProver *p, const ZStatement *s, uint8_t *proof) {
     if (zp_add(zp_add(p->v[0],p->v[Z_K]),p->v[2*Z_K])) return ZK_SUM;
     z_write(reply+8*Z_K,p->v,3*Z_K);
   }
+  return ZK_OK;
+}
+
+static ZkError respond(ZProver *p, const ZStatement *s, uint8_t *proof) {
+  ZkError e;
+  z_seed(&p->seed,proof,s);
+  e = z_replies(p,s,proof+p->shape.reply);
+  if (e != ZK_OK) return e;
   z_response(&p->response,&p->seed,proof,&p->shape);
   return open_points(p,proof);
 }
@@ -142,7 +137,7 @@ static ZkError prove(const ForwardTarget *target, const ZkOpening *secret,
     p->shape = s.layout;
     if (!z_domain(&p->domain)) e = ZK_BUDGET;
     else if (!z_witness(p->point,&s,secret,address,result)) e = ZK_AIR;
-    else if (!encode(p)) e = ZK_RANDOM;
+    else if (!z_encode(p)) e = ZK_RANDOM;
     else {
       memcpy(proof,s.header,p->shape.roots);
       commit(p,proof);

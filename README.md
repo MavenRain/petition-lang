@@ -7,11 +7,19 @@ For a codebase `r`, `issuesOf r` returns a value of type `Issues r`.
 gives `err wrongRepo`. All checks use local bytes. A link gives no
 evidence of existence, access or service state.
 
-[PTZ3](docs/POST-QUANTUM.md) targets 192-bit post-quantum soundness
-for private lookups. Select `--ptz3` on both `prove-zk` and
-`verify-zk`. In the stated quantum random-oracle model the
-false-acceptance bound is below `2^-208` at `2^192` total queries.
-The concrete Keccak implementation has no such rating.
+For private lookups, [PTZ4](docs/LIVE.md) meets the 192-bit
+**soundness** target with a live verifier. With its own offer
+and fresh uniform challenges, the probability of any false
+acceptance is below `2^-257` over at most `2^192` offers and
+`2^192` attempts, even for a quantum prover.
+[Privacy](docs/LIVE.md#privacy) requires an honest verifier and
+a separate assumption on the Keccak generator. Use `langc zk4`.
+A saved exchange cannot verify a later claim.
+
+For proof files select [PTZ3](docs/POST-QUANTUM.md) with
+`--ptz3` on both `prove-zk` and `verify-zk`. Its bound below
+`2^-208` at `2^192` total queries assumes quantum random oracles.
+Neither profile gives a blanket security rating to the executable.
 
 S13 adds three [zero-knowledge disclosure modes](docs/ZERO-KNOWLEDGE.md)
 for a private lookup. Publish the bytes, commit to the result for
@@ -80,7 +88,7 @@ and [host probes](probe/CAPABILITY.md).
 | Compile a table and check its certificate | Use the [standalone commands](#check-standalone-weights). |
 | Prove and verify a machine trace | Use the [proof commands](docs/STARK.md#commands) with a checked pair. |
 | Prove the integer layer at one address | Run `make check-forward`. See the [PTF1 commands](docs/FORWARD.md#commands) for packed and inserted weights. |
-| Prove a private lookup | Run `make check-zk`. Choose the [proof version](docs/POST-QUANTUM.md#running-ptz3), [disclosure mode](docs/ZERO-KNOWLEDGE.md#commands) and a fresh input commitment. |
+| Prove a private lookup | Run `make check-zk`. Choose [live verification](docs/LIVE.md#running-the-protocol) or a [proof file](docs/POST-QUANTUM.md#running-ptz3), a disclosure and a fresh input commitment. |
 
 ## Try the sample
 

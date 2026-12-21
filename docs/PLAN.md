@@ -141,6 +141,10 @@ bounds separately from the concrete 192-bit quantum goal.
 The opt-in [PTZ3 profile](POST-QUANTUM.md) treats adaptive
 quantum queries and repeated proofs in a random-oracle model.
 Its [limits](POST-QUANTUM.md#limits) apply to all three modes.
+[PTZ4](LIVE.md) uses fresh verifier coins and full point commitments
+to reach statistical soundness and binding in a live exchange.
+The separate [privacy bound](LIVE.md#privacy) assumes a
+pseudorandom generator and an honest verifier.
 
 ## 9. Agent adoption, discovery and funding
 
@@ -177,7 +181,9 @@ real provider, final pricing and live measurement open.
 2. Insertion may preserve bytes yet fail to route inference. Test the chosen loader.
 3. Quantization may change the winning token. Refuse uncertified formats.
 4. Exhaustive checks may exceed practical limits. Require a proof or refuse.
-5. Integer nonlinear operations and quantum soundness remain open.
+5. Keep integer results scoped to profile 1. PTZ4 covers live
+   quantum soundness. Concrete PTZ3 soundness, host randomness
+   and the PTZ4 generator assumption remain open.
 
 ## 12. Questions for S1
 

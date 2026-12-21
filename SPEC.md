@@ -668,7 +668,34 @@ bound the probability of any false acceptance below `2^-192`
 with at most `2^192` total queries across proofs. Include the
 verification cost. Check the [numerical bound](test/zk3_budget.c)
 and state the [file privacy model](docs/POST-QUANTUM.md#what-the-proof-files-reveal)
-separately. Keep the concrete security question open.
+separately. These ideal-oracle results alone give no rating to a PTZ3 file.
+
+### PTZ4 live soundness
+
+Use [PTZ4](docs/LIVE.md) for the live 192-bit target. Preserve
+the existing file formats. Keep the S13 private relation, public
+checks and three disclosures. For PTZ4 use the verifier's original
+offer, 80-byte secret seeds, 224-byte input and result IDs and
+two successive Keccak-f[1600] calls per value. Bind tokens by row
+and equal result strings by their first occurrence. Reject an
+opening with inconsistent length, padding or table membership.
+
+Require [the exact message order](docs/LIVE.md#message-order).
+Check two independent passes of 16 lanes each. Retain all 32,768
+point commitments before drawing equation weights. Receive all
+blinded responses before drawing one opening per group of 32
+and the FRI coins. Check the complete degree test and FRI on
+each lane. Never accept a prerecorded exchange as a live proof.
+
+Include value and vector binding in the [statistical soundness
+bound](docs/LIVE.md#statistical-soundness). For at most `2^192`
+offers and `2^192` attempts, require a total probability below
+`2^-192` with uniform verifier randomness, even for quantum
+provers. Use the actual fixed generator for this calculation.
+State [honest verifier privacy](docs/LIVE.md#privacy) and the
+conditions on the generator and host entropy separately.
+Check the [upper bounds](test/zk4_budget.h) and the
+[permutation implementation](test/keccak.c).
 
 ## 8. Host, store and updates
 
@@ -839,8 +866,11 @@ The confirmed readings have the following effects.
   192-bit target for the broader analysis. PTZ masks the input
   and offers three result disclosures. PTZ3 has a
   [conditional bound](docs/POST-QUANTUM.md#quantum-soundness).
-  A concrete quantum security proof remains open. The full-opening results do
-  not cover sampled checks.
+  [PTZ4](docs/LIVE.md) gives statistical soundness and value
+  binding for live verification with independent uniform coins.
+  Concrete privacy still depends on the specified generator
+  assumption. Host randomness, privacy against a deviating
+  verifier and concrete security for PTZ3 files remain open.
 - O6. The [S11 fixture](docs/SERVICE.md) selects a test provider
   and a provisional price. Q10 defers hosting. The real provider,
   final price and live use counts remain open. Measure use before

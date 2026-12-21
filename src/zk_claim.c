@@ -19,7 +19,10 @@ static const struct { const char *name, *cause; } reasons[] = {
   {"ZK_MEMORY","cannot allocate the bounded proof workspace"},
   {"ZK_BUDGET","domain check or challenge sampling failed"},
   {"ZK_PREDICATE","supply a valid condition satisfied by the result"},
-  {"ZK_OPENING","check the program, output commitment and private result opening"}
+  {"ZK_OPENING","check the program, output commitment and private result opening"},
+  {"ZK_CHANNEL","use a fresh duplex stream for one complete live proof"},
+  {"ZK_OFFER","supply the verifier's original offer for this program"},
+  {"ZK_RECORD","check the opened vector against its live commitment"}
 };
 
 static unsigned reason(ZkError e) {
@@ -83,6 +86,7 @@ ZkError z_statement_checked(ZStatement *s, const StarkTarget *pair,
   uint8_t *p = s->header;
   unsigned i, matches = 0;
   if (!claim) return ZK_INPUT;
+  if (claim->suite != Z_LEGACY && claim->suite != Z_PTZ3) return ZK_HEADER;
   t = pair->program.table;
   if (claim->mode == Z_PUBLIC && claim->as.output.length > t->bound) return ZK_OUTPUT;
   if (claim->mode == Z_PREDICATE && !z_policy(&policy,&claim->as.predicate)) return ZK_PREDICATE;

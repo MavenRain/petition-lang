@@ -24,8 +24,11 @@ cannot hide what the public statement implies.
 Use this profile to test the protocol locally. The
 [security boundary](#security-boundary) matters for sensitive
 data. [PTZ3](POST-QUANTUM.md) meets the numerical target in
-a quantum random-oracle model. Concrete 192-bit security
-remains open. [PTS1](STARK.md)
+a quantum random-oracle model. [PTZ4](LIVE.md) uses an online
+verifier for statistical soundness and commitment binding.
+Its [privacy calculation](LIVE.md#privacy) assumes an honest
+verifier and pseudorandom generator output. The commands and
+proof files below are separate from PTZ4. [PTS1](STARK.md)
 and [PTF1](FORWARD.md) continue to disclose the selected input.
 
 ## Commands
@@ -64,7 +67,7 @@ Never derive it by reading the proof under test.
 The commands below show the defaults. To use
 [PTZ3](POST-QUANTUM.md#running-ptz3), insert `--ptz3` immediately
 before the disclosure flag on both commands. Use the same
-`zk-commit` and `zk-open` commands for every version.
+`zk-commit` and `zk-open` commands for PTZ1, PTZ2 and PTZ3.
 
 ### Public output
 
@@ -167,9 +170,11 @@ See [Running PTZ3](POST-QUANTUM.md#running-ptz3).
 
 Use `zk_open_output` for separate opening and `zk_parse_predicate`
 to construct a typed condition. An error makes all output
-buffers unusable. `zk_code` and `zk_cause` distinguish size, target,
-route, statement, predicate, opening, field, path, FRI, constraint
-and resource failures. The verification link excludes the prover and
+buffers unusable. `zk_code` and `zk_cause` in [zk.h](../src/zk.h)
+distinguish size, target, route, statement, predicate, opening,
+field, path, FRI, constraint and resource failures, as well as
+channel, offer and live-record failures used by [PTZ4](LIVE.md).
+The PTZ1, PTZ2 and PTZ3 verification link excludes the prover and
 entropy source.
 
 ## Statement

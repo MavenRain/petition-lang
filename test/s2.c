@@ -1,15 +1,20 @@
 /* Check the public commands in a fresh directory under build. */
 #define _DARWIN_C_SOURCE
+#define _XOPEN_SOURCE 700
 #define _POSIX_C_SOURCE 200809L
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/socket.h>
 #include <sys/wait.h>
+#include <termios.h>
 #include <unistd.h>
 
 extern char **environ;
@@ -485,6 +490,7 @@ static void links(void) {
 #include "stark_cli.h"
 #include "forward_cli.h"
 #include "zk_cli.h"
+#include "zk4_cli.h"
 
 int main(int argc, char **argv) {
   int finite = argc == 2 && !strcmp(argv[1], "--finite");
@@ -495,9 +501,10 @@ int main(int argc, char **argv) {
   int only_stark = argc == 2 && !strcmp(argv[1], "--stark");
   int only_forward = argc == 2 && !strcmp(argv[1], "--forward");
   int only_zk = argc == 2 && !strcmp(argv[1], "--zk");
+  int only_live = argc == 2 && !strcmp(argv[1], "--zk4");
   baseline = argc == 2 && !strcmp(argv[1], "--baseline");
   need(argc == 1 || baseline || finite || only_links || only_lookup ||
-       only_weights || only_gguf || only_stark || only_forward || only_zk, "usage");
+       only_weights || only_gguf || only_stark || only_forward || only_zk || only_live, "usage");
   need(mkdtemp(tmp) != NULL, "test directory");
   snprintf(dst, sizeof dst, "%s/out.json", tmp);
   snprintf(src, sizeof src, "%s/output.lang", tmp);
@@ -520,6 +527,7 @@ int main(int argc, char **argv) {
   if (argc == 1 || only_stark) stark_cli();
   if (argc == 1 || only_forward) forward_cli();
   if (argc == 1 || only_zk) zk_cli();
+  if (argc == 1 || only_live || only_zk) zk4_cli();
   need(!rmdir(tmp), "test directory removal");
   return failures != 0;
 }

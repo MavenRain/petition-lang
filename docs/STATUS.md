@@ -1,5 +1,12 @@
 # petition-lang status
 
+[PTZ4](LIVE.md) reaches the live 192-bit soundness target for
+all three disclosures under the [verifier conditions](LIVE.md#statistical-soundness).
+Its value and point commitments have statistical binding for
+the fixed Keccak implementation. [Privacy](LIVE.md#privacy)
+assumes a generator bound and an honest verifier. See
+[the checks](VALIDATION.md#ptz4-checks) and [limits](LIVE.md#operational-limits).
+
 [PTZ3](POST-QUANTUM.md) adds an opt-in quantum random-oracle
 bound for the three private claims. Use `--ptz3` at both ends.
 The [checks](VALIDATION.md#ptz3-checks) include the arithmetic
@@ -24,6 +31,18 @@ readings. The [plan](PLAN.md#8-execution-proofs) gives the
 boundary for other architectures.
 
 ## What works
+
+- The [PTZ4 live prover](../src/zk4_prove.c) and
+  [verifier](../src/zk4_verify.c) run two interactive passes
+  over a duplex stream for all three disclosures, covering
+  standalone pairs and checked GGUF routes. The `langc zk4`
+  CLI provides `offer`, `commit`, `result`, `open`, `prove`
+  and `verify`. The standalone [reader](../test/zk4_reader.c)
+  links without the prover or compiler. The [Keccak-f step
+  tests](../test/keccak.c) check the production permutation
+  substeps against FIPS 202 and NIST SHA3-512, and the
+  [live budget checks](../test/zk4_budget.h) verify the
+  upward-rounded soundness and simulation bounds.
 
 - The [private verifier](../src/zk_verify.c) checks a masked
   STARK with FRI for a randomized input commitment. It checks
@@ -146,8 +165,13 @@ COUNT and EMIT only.
 
 Use the [section 7 parameters](../SPEC.md#s1-choice-for-the-192-bit-analysis)
 for the bounded public proof. Its exact checks require all
-openings. Keep the 192-bit goal. The concrete quantum security
-of the system remains unproved.
+openings. Keep the 192-bit goal. [PTZ4](LIVE.md) gives
+statistical live soundness and commitment binding under
+independent uniform verifier coins for the fixed Keccak
+implementation. Concrete privacy under the Keccak generator
+assumption, host OS randomness for both soundness and privacy,
+deviating-verifier privacy, and concrete security for PTZ3
+files and the public bounded proofs remain open.
 Use a payment provider per call. Defer the host, real provider
 and final price. Confirm the registry name, package and funding
 recipient before any separate publication decision.
@@ -193,7 +217,13 @@ It gives no result for softmax, smooth SiLU, other precision
 or execution across blocks. PTZ masks the selected address and
 nonce. The public table and output or predicate may identify
 a unique row. Timing and local storage are
-outside the proof. The concrete 192-bit target remains open.
+outside the proof. PTZ4 needs a live verifier, its original
+offer and fresh challenges. Its soundness bound is independent
+of Keccak hardness, but still requires fresh uniform verifier
+randomness (`h_s`). A concrete privacy rating for the Keccak
+generator, deviating-verifier privacy and host entropy quality
+for both soundness (`h_s`) and privacy (`h_p`) remain open
+(see [operational limits](LIVE.md#operational-limits)).
 
 No endpoint is deployed. Live requests and paid
 uses remain unmeasured. Do not infer demand or revenue from

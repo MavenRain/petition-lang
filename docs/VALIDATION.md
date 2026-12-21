@@ -1,5 +1,70 @@
 # Validation
 
+## PTZ4 checks
+
+Run `make check-zk` to exercise the same [live profile](LIVE.md)
+and file formats checked by `make check`. From a fresh checkout
+`make build/s2-test` followed by `build/s2-test --zk4` runs the
+two-process CLI examples. Use `make build/zk4-test` and then
+`build/zk4-test --relations` for just the generator and equation
+checks. These commands exercise software behavior and arithmetic.
+The [generator assumption](LIVE.md#generator-assumption) and
+quality of system randomness remain external to the tests.
+
+| Check | Local result on 2026-12-20 UTC |
+|---|---|
+| [Keccak-f](../test/keccak.c) | All 1,600 basis vectors, 32 inputs per chi row and bit, 24 round constants and all 25 lanes of the NIST SHA3-512 example matched |
+| [Live arithmetic](../test/zk4_budget.h) | Upward bounds below `2^-257` for statistical soundness including binding, and `2^-197` for conditional honest verifier simulation |
+| [Commitments and equations](../test/zk4_relations.h) | 26,143 checks on TinyCC, Clang and Clang with address and undefined behavior sanitizers. Includes all 1,600 inter-permutation links for each generator trace, verifier residual sums and `verify_lane` refusal classes |
+| [Live exchanges](../test/zk4.c) | Accepted all three modes. Refused wrong versions, truncation, noncanonical fields in batches, replies and openings, changed points, folds, AIR and replies across lanes and passes, key reuse, and invalid channel/API calls |
+| [Stack scrubbing](../test/zk4_scrub.c) | 59 checks verifying `zk_forget` scrubbing of secret row indices in `live_trace` and `z4_witness`, early padding exits in `zk4_open_output`, full-table scans in `z4_value_row`, and secret coin state in `z4_record` |
+| [Entropy](../test/zk4_entropy.h) | Refused partial offers, failed value and point seeds, mask exhaustion, Pass 2 draws and each failed or exhausted verifier tape (including local `z4_key` checks before send) with pre-poisoned output buffers cleared |
+| [CLI](../test/zk4_cli.h) | 152 commands, zero failures. Covers all modes, standalone and routed [reader](../test/zk4_reader.c) runs without the prover, SIGPIPE disconnect, PTY `isatty` refusal, `ENOENT`/`EACCES`/FIFO/symlink checks, and exact mode `0600` |
+
+Including the socket tests, all three builds reported 26,462
+checks. They counted 68,289,264 bytes from the prover for a
+public result or predicate and 110,191,344 for a committed result.
+They counted 1,595,392 bytes in the other direction for each mode.
+Offer and private files were checked separately. The verifier
+received no private file. See [the message format](LIVE.md#message-order).
+
+Clang on arm64 reports 64,389,936 bytes for `LiveProver` and
+60,330,856 bytes for `LiveVerifier`. The verifier's allocation
+includes 52,297,728 bytes for the point commitments. The two
+passes reuse the same allocations. These sizes exclude the
+target, stack and transport. To reproduce them, run
+
+```text
+clang -std=c99 -Isrc -Xclang -fdump-record-layouts -fsyntax-only src/zk4_prove.c src/zk4_verify.c
+```
+
+Two earlier local runs used the initial 34 commands with different
+builds at each endpoint. TinyCC proved to Clang and Clang proved
+to TinyCC. The verifying build generated the offer and checked
+the three modes. A separate `open` command used that same build
+to recover the committed result from its private opening.
+The separate reader used Clang with address and undefined
+behavior sanitizers for both runs. Both had zero failures.
+
+The full-table test commits and opens a result at every selector
+position. It checks token 65,535, a 63-byte result and two rows
+with empty results. The two empty results use the same label.
+Zero strings of different lengths have distinct labels.
+
+After the Keccak change, TinyCC and Clang each reproduced all six
+[file fixtures](#ptz3-checks) below with the test entropy source.
+Both concatenated groups matched the earlier bytes and SHA-256
+values. The production builds still use the system entropy source.
+
+An earlier optimized build passed `make check` on the initial
+25,743 live checks and 34 commands. The mixed builds and
+deterministic file comparisons were separate runs. To repeat the
+optimized suite from the repository root, use
+
+```text
+make -B check TCC=clang CC=clang 'CFLAGS=-std=c99 -Wall -Werror -Isrc -O2'
+```
+
 ## PTZ3 checks
 
 Run `make check-zk` at the repository root. The main
@@ -10,7 +75,7 @@ local correctness and arithmetic checks. Read the
 | Check | Result on 2026-12-20 UTC |
 |---|---|
 | [Field, degree and FRI](../test/zk_math.c) | 37,035 checks, including each coefficient from K through 2K-1 and a fold-canceling degree K+1 case |
-| [Private executions](../test/zk.c) | 30,852 checks across PTZ1, PTZ2 and [PTZ3](../test/zk3.h) |
+| [Private executions](../test/zk.c) | 30,868 checks across PTZ1, PTZ2 and [PTZ3](../test/zk3.h) |
 | [CLI](../test/zk_cli.h) | 120 commands with zero failures, covering all three modes on standalone and routed targets |
 | [Entropy](../test/zk_entropy.c) | Refused failed nonce, mask and salt draws, and stopped after 512 pools of rejected words with cleared output buffers |
 | [Arithmetic](../test/zk3_budget.c) | The QROM soundness, honest ID and file simulation bounds pass with upward rounding |
@@ -61,10 +126,10 @@ byte. The first group also matched `d395004`.
 The reproducible byte source is strictly for this public test.
 Keep the [OS entropy source](../src/zk_random.c) in real proofs.
 
-Clang's record layouts give 62,760,080 bytes for `ZProver` and
-6,454,344 for `ZVerifier` on this host. These are individual
-heap allocations. The caller's proof buffer, target, stack and
-other process memory are separate.
+With the [shared circuit](../src/zk_air.c), Clang's record layouts
+give 63,022,456 bytes for `ZProver` and 6,716,720 for `ZVerifier`
+on arm64. These are individual heap allocations. The caller's
+proof buffer, target, stack and other process memory are separate.
 
 To repeat the full checks use separate working directories for
 each build. Run `make -B check`, `make -B check TCC=clang CC=clang`

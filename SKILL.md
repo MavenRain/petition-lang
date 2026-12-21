@@ -106,3 +106,9 @@ a condition alone. The table and target remain public.
 For [PTZ3](docs/POST-QUANTUM.md#running-ptz3) put `--ptz3`
 before the disclosure flag on both commands. Its quantum
 bound assumes ideal oracles.
+
+For [live verification](docs/LIVE.md#running-the-protocol) use
+`langc zk4`. Have the verifier issue and retain the offer.
+Agree on the complete claim before connecting the peers. Treat
+only a successful live verifier exit as acceptance. Use fresh
+openings, a new duplex stream and the [privacy conditions](docs/LIVE.md#privacy).

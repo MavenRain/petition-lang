@@ -1,5 +1,7 @@
 /* The shared command line for the finite kernel and the JSON kit.
    Exit 0: ok. Exit 1: the program is refused. Exit 2: usage or IO. */
+#define _DARWIN_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <string.h>
 
@@ -15,6 +17,8 @@
 #include <unistd.h>
 #include "forward.h"
 #include "zk.h"
+#include "zk4.h"
+#include <sys/stat.h>
 #include "gguf.h"
 #include "store/store.h"
 #include "store/target.h"
@@ -41,6 +45,7 @@ typedef enum {
   CMD_VERIFY_FORWARD,
   CMD_ZK_COMMIT,
   CMD_ZK_OPEN,
+  CMD_ZK4,
   CMD_PROVE_ZK,
   CMD_VERIFY_ZK,
   CMD_GGUF,
@@ -86,12 +91,17 @@ static const struct {
   {"verify-forward", CMD_VERIFY_FORWARD},
   {"zk-commit", CMD_ZK_COMMIT},
   {"zk-open", CMD_ZK_OPEN},
+  {"zk4", CMD_ZK4},
   {"prove-zk", CMD_PROVE_ZK},
   {"verify-zk", CMD_VERIFY_ZK},
   {"gguf", CMD_GGUF},
   {"check-gguf", CMD_CHECK_GGUF},
 #endif
 };
+
+#ifdef PETITION_STORE
+static int parse_live(int argc, char **argv, Options *opt, Diag *diag);
+#endif
 
 static int usage(FILE *err) {
   fputs("usage: langc check PROG\n"
@@ -118,6 +128,13 @@ static int usage(FILE *err) {
         "       langc verify-zk PROG TABLE INPUT [--ptz3] [--public] OUTPUTHEX TARGET PROOF\n"
         "       langc verify-zk PROG TABLE INPUT [--ptz3] --committed OUTPUT_ID TARGET PROOF\n"
         "       langc verify-zk PROG TABLE INPUT [--ptz3] --predicate SPEC TARGET PROOF\n"
+        "       langc zk4 PROG TABLE offer -o NEW_OFFER\n"
+        "       langc zk4 PROG TABLE commit OFFER -o NEW_INPUT < TOKEN\n"
+        "       langc zk4 PROG TABLE result OFFER -o NEW_RESULT < PRIVATE_INPUT\n"
+        "       langc zk4 PROG TABLE open OFFER RESULT_ID < PRIVATE_RESULT\n"
+        "       langc zk4 PROG TABLE prove OFFER INPUT_ID PRIVATE_INPUT MODE [PRIVATE_RESULT] TARGET\n"
+        "       langc zk4 PROG TABLE verify OFFER INPUT_ID MODE TARGET\n"
+        "       MODE is --public HEX, --committed RESULT_ID or --predicate SPEC\n"
         "       langc zk-open PROG TABLE OUTPUT_ID < OPENING\n"
         "       TARGET is PTW PTC or --gguf BASE FILE ID TABLE PTW PTC [...]\n"
         "       langc gguf PROG BASE -o NEW ID TABLE PTW PTC [...]\n"
@@ -198,6 +215,8 @@ static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
       opt->args = argv+3;
       opt->arg_count = argc-3;
       return 1;
+    case CMD_ZK4:
+      return parse_live(argc,argv,opt,diag);
     case CMD_ZK_COMMIT:
       if (argc != 6 || strcmp(argv[4],"-o"))
         return diag_fail(diag,"USAGE",NULL,"supply a table and -o NEW_PRIVATE");
@@ -399,10 +418,10 @@ static int execution_error(const Options *opt, const Machine *m, Diag *diag, Sta
 
 static int hex_output(const uint8_t *bytes, size_t n, Diag *diag) {
   static const char hex[] = "0123456789abcdef";
-  char text[2*STARK_DIGEST+1];
+  char text[2*ZK4_ID+1];
   size_t i;
   int ok;
-  if (n > STARK_DIGEST) return 2;
+  if (n > ZK4_ID) return 2;
   for (i = 0; i < n; i++) {
     text[2*i] = hex[bytes[i]>>4];
     text[2*i+1] = hex[bytes[i]&15];
@@ -514,7 +533,7 @@ static int forward_io(const Options *opt, const Machine *m, const ForwardTarget 
 
 static int zk_error(const Options *opt, Diag *diag, ZkError error) {
   diag_fail(diag,zk_code(error),opt->entry,"%s",zk_cause(error));
-  return error == ZK_MEMORY || error == ZK_RANDOM ? 2 : 1;
+  return error == ZK_MEMORY || error == ZK_RANDOM || error == ZK_CHANNEL ? 2 : 1;
 }
 
 /* Read a single decimal token, with an optional final LF. Keep the
@@ -702,6 +721,8 @@ static int private_verify(const Options *opt, const ForwardTarget *target,
   return write_output(NULL,"ok\n",3,diag) ? 0 : 2;
 }
 
+#include "tools/zk4_cli.h"
+
 static int forward_command(const Options *opt, Arena *arena, const DeclList *ds,
                            const Machine *m, Diag *diag) {
   int checking = opt->command == CMD_VERIFY_FORWARD || opt->command == CMD_VERIFY_ZK;
@@ -735,7 +756,9 @@ static int forward_command(const Options *opt, Arena *arena, const DeclList *ds,
     r->file.data = image.data;
     r->file.size = image.size;
   }
-  if (opt->command == CMD_PROVE_ZK || opt->command == CMD_VERIFY_ZK) {
+  if (opt->command == CMD_ZK4) {
+    status = live_exchange(opt,&target,diag);
+  } else if (opt->command == CMD_PROVE_ZK || opt->command == CMD_VERIFY_ZK) {
     PrivateProof *proof = malloc(sizeof *proof);
     if (!proof) status = zk_error(opt,diag,ZK_MEMORY);
     else if (checking) status = private_verify(opt,&target,proof,diag);
@@ -759,7 +782,7 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
   if ((opt->command == CMD_TRACE_COMMIT || opt->command == CMD_PROVE_TRACE ||
        opt->command == CMD_VERIFY_TRACE || opt->command == CMD_PROVE_FORWARD ||
        opt->command == CMD_VERIFY_FORWARD || opt->command == CMD_ZK_COMMIT ||
-       opt->command == CMD_ZK_OPEN ||
+       opt->command == CMD_ZK_OPEN || opt->command == CMD_ZK4 ||
        opt->command == CMD_PROVE_ZK || opt->command == CMD_VERIFY_ZK) &&
       !gguf_regular(opt->prog_path)) {
     diag_fail(diag,"IO",NULL,"use a regular source file");
@@ -817,6 +840,9 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
       return private_commit(opt,arena,&decls,&machine,diag);
     case CMD_ZK_OPEN:
       return private_open(opt,arena,&decls,&machine,diag);
+    case CMD_ZK4:
+      return opt->target_offset ? forward_command(opt,arena,&decls,&machine,diag) :
+             live_private(opt,arena,&decls,&machine,diag);
     case CMD_PROVE_ZK:
     case CMD_VERIFY_ZK:
     case CMD_PROVE_FORWARD:

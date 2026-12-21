@@ -1,8 +1,19 @@
 /* Link without zk_random.c. Force failures at each kind of draw. */
-#include "zk_internal.h"
+#define _DARWIN_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#include "zk4_internal.h"
+#include <errno.h>
+#include <signal.h>
 #include <stdio.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 static size_t fail_size;
+static size_t exhaust_size;
+static uint8_t exhaust_byte = 255;
+static unsigned fail_on;
+static unsigned exhaust_after;
 static unsigned rejected_pools;
 static ZkProof proof;
 static ZkCommittedProof hidden;
@@ -12,18 +23,31 @@ static Zk3PredicateProof limited3;
 static Zk3CommittedProof joint;
 
 int z_entropy(void *data, size_t size) {
+  if (exhaust_size && size == exhaust_size) {
+    memset(data,exhaust_byte,size);
+    return 1;
+  }
   if (!fail_size && size == 4096*sizeof(Zp)) {
-    memset(data,255,size);
-    return ++rejected_pools <= 512;
+    if (exhaust_after) exhaust_after--;
+    else {
+      memset(data,255,size);
+      return ++rejected_pools <= 512;
+    }
+  }
+  if (size == fail_size && (!fail_on || !--fail_on)) {
+    memset(data,42,size/2);
+    return 0;
   }
   memset(data,42,size);
-  return size != fail_size;
+  return 1;
 }
 
 static int blank(const uint8_t *p, size_t n) {
   while (n) if (p[--n]) return 0;
   return 1;
 }
+
+#include "zk4_entropy.h"
 
 int main(void) {
   static const uint8_t wire[] = "PIT1/1/1|https://github.com/a/x/issues|0100010100";
@@ -137,5 +161,7 @@ int main(void) {
     if (!fail_size && rejected_pools != 512) return 1;
   }
   puts("PTZ refused entropy failures for both nonces, field masks and leaf salts");
+  if (!live_failures(&target)) return 1;
+  puts("PTZ4 refused partial offers, seeds, masks and verifier challenges");
   return 0;
 }

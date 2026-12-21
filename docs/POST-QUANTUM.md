@@ -1,5 +1,10 @@
 # PTZ3 and the 192-bit target
 
+This page covers noninteractive PTZ3 files. For a bound with
+the fixed permutation on false acceptance and commitment binding,
+see [PTZ4 live verification](LIVE.md). A live verifier must
+generate its own offer and challenges.
+
 PTZ3 is an opt-in, experimental STARK with FRI for the same
 [private lookup relation](ZERO-KNOWLEDGE.md#statement) as PTZ1
 and PTZ2. It supports both a standalone pair and a checked GGUF

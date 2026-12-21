@@ -5,7 +5,8 @@ A proof covers each prediction through stop. The input token, all
 intermediate values and the output are public. Do not use this
 format for private data. The [private lookup proofs](ZERO-KNOWLEDGE.md)
 bind a private input to a public output, a committed output or a
-predicate. [PTZ3](POST-QUANTUM.md) supports all three modes.
+predicate. [PTZ3 files](POST-QUANTUM.md) and
+[PTZ4 live sessions](LIVE.md) support all three modes.
 
 | Check | What it establishes |
 |---|---|
@@ -447,8 +448,9 @@ The file choices, sizes and timing can disclose further data.
 A digest alone cannot establish the source, the target or its
 history. The argument assumes the correct implementation, compiler,
 host and file operations. There is no private-input, zero-knowledge
-or concrete post-quantum security claim. The 192-bit target stays
-open.
+or concrete post-quantum security claim for PTF1. See
+[PTZ4](LIVE.md) for the live 192-bit private lookup soundness bound
+and [SPEC](../SPEC.md#remaining-work) for the items that remain open.
 
 ## Limits and diagnostics
 

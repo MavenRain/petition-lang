@@ -135,6 +135,45 @@ static void refuse(void) {
   MUST(check() == ZK_ROOT);
   proof.bytes[sizeof proof.bytes-1] ^= 1;
   MUST(check() == ZK_OK);
+  /* Internal PTZ1-3 helpers must refuse Z_PTZ4 and unknown suites. */
+  {
+    ZClaim bad;
+    ZStatement s;
+    StarkTarget pair;
+    LookupAddress addr;
+    ZkOutputOpening out_open;
+    uint8_t mark[STARK_DIGEST];
+    memset(&bad,0,sizeof bad);
+    bad.mode = Z_PUBLIC;
+    bad.suite = Z_PTZ4;
+    bad.input = claim.input;
+    bad.as.output = claim.output;
+    MUST(z_target(&pair,&target) == ZK_OK);
+    MUST(z_statement_checked(&s,&pair,&target,&bad) == ZK_HEADER);
+    MUST(z_statement(&s,&target,&bad) == ZK_HEADER);
+    MUST(z_claim(&s,&target,&opening,&addr,&bad,NULL) == ZK_HEADER);
+    MUST(z_verify(&target,&bad,proof.bytes,sizeof proof.bytes) == ZK_HEADER);
+    MUST(z_verify(&target,&bad,proof.bytes,0) == ZK_HEADER);
+    MUST(z_verify(&target,NULL,proof.bytes,sizeof proof.bytes) == ZK_INPUT);
+    bad.suite = (ZSuite)99;
+    MUST(z_statement_checked(&s,&pair,&target,&bad) == ZK_HEADER);
+    MUST(z_statement(&s,&target,&bad) == ZK_HEADER);
+    MUST(z_claim(&s,&target,&opening,&addr,&bad,NULL) == ZK_HEADER);
+    MUST(z_verify(&target,&bad,proof.bytes,sizeof proof.bytes) == ZK_HEADER);
+    memset(&bad,0,sizeof bad);
+    bad.mode = Z_COMMITTED;
+    bad.suite = Z_PTZ4;
+    memset(mark,0x5a,sizeof mark);
+    memcpy(bad.input.bytes,mark,sizeof mark);
+    memcpy(bad.as.commitment.bytes,mark,sizeof mark);
+    memset(&out_open,0x5a,sizeof out_open);
+    memset(&addr,0x5a,sizeof addr);
+    MUST(z_claim(&s,&target,&opening,&addr,&bad,&out_open) == ZK_HEADER);
+    MUST(blank(out_open.bytes,sizeof out_open.bytes));
+    MUST(blank((const uint8_t *)&addr,sizeof addr));
+    MUST(!memcmp(bad.input.bytes,mark,sizeof mark));
+    MUST(!memcmp(bad.as.commitment.bytes,mark,sizeof mark));
+  }
 }
 
 #include "zk_relations.h"

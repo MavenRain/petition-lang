@@ -47,7 +47,7 @@ typedef struct { uint8_t bytes[ZK3_PREDICATE_PROOF_SIZE]; } Zk3PredicateProof;
 typedef enum {
   ZK_OK, ZK_SIZE, ZK_TARGET, ZK_ROUTE, ZK_INPUT, ZK_OUTPUT, ZK_HEADER,
   ZK_FIELD, ZK_ROOT, ZK_FOLD, ZK_SUM, ZK_AIR, ZK_RANDOM, ZK_MEMORY, ZK_BUDGET,
-  ZK_PREDICATE, ZK_OPENING
+  ZK_PREDICATE, ZK_OPENING, ZK_CHANNEL, ZK_OFFER, ZK_RECORD
 } ZkError;
 
 const char *zk_code(ZkError error);

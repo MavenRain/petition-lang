@@ -1,7 +1,7 @@
 /* The constraint sum on H is a random bilinear combination of the
    bit/round equations. Reindex rotated terms onto their source wire.
    Only the public weights move, so a query needs one masked point. */
-#include "zk_internal.h"
+#include "zk4_internal.h"
 
 const uint8_t z_rotation[25] = {
    0, 1,62,28,27, 36,44, 6,55,20,  3,10,43,25,39,
@@ -79,17 +79,59 @@ static void boundaries(ZCircuit *a, const ZStatement *s, int result) {
   a->constant = zp_mul(fixed,(Z_P-1)/Z_K);
 }
 
+/* Both blocks use one seed. The ordinary transition at round 23
+   carries every lane, including the capacity, into the second call.
+   Reindex the two blocks of public bits onto the same selector. */
+static void live_boundaries(ZCircuit *a, const ZStatement *s, int result) {
+  const Z4Stops *stops = result ? &s->live->output : &s->live->input;
+  unsigned i, b, r, j;
+  Zp fixed = a->count;
+  for (i = 1; i <= ZK4_SEED/8; i++) a->initial[i] = 0;
+  for (b = 0; b < 64; b++) {
+    unsigned k = 64*b;
+    a->first[k] = a->row[k];
+    a->middle[k+23] = a->row[k+23];
+    a->last[k+47] = a->row[k+47];
+    for (i = 0; i < 25; i++)
+      if (z_bit(stops->initial[i],b)) fixed = plus(fixed,a->initial[i],a->first[k]);
+    for (r = 0; r < Z4_ROUNDS-1; r++)
+      if (z_bit(z_round[r%24],b)) a->iota[k+r] = a->row[k+r];
+  }
+  for (i = 0; i < LOOKUP_ROWS; i++) {
+    Zp v = a->count;
+    if (!s->allowed[i]) v = plus(v,a->valid,a->first[64*i]);
+    for (j = 0; j < 2; j++)
+      for (r = 0; r < Z4_WORDS; r++) {
+        Zp bits = 0;
+        for (b = 0; b < 64; b++)
+          if (z_bit(stops->block[i][j][r],b))
+            bits = zp_add(bits,a->row[64*b+23+24*j]);
+        v = zp_sub(v,zp_mul(a->block[j][r],bits));
+      }
+    a->select[64*i] = v;
+  }
+  a->constant = zp_mul(fixed,(Z_P-1)/Z_K);
+}
+
 static int circuit(ZCircuit *a, const ZDomain *d, const ZStatement *s,
                    const ZFirst *seed, unsigned lane, int result) {
   ZCoins c;
   unsigned b, n = result ? Z_SELECT : Z_WIDTH;
-  if (s->layout.suite == Z_PTZ3)
+  int live = s->layout.suite == Z_PTZ4;
+  if (live) {
+    if (!s->live || lane >= Z4_LANES) return 0;
+    z_stream(&c,seed->bytes+(2*lane+result)*Z4_COINS,Z4_COINS);
+  } else if (s->layout.suite == Z_PTZ3) {
+    if (lane >= Z3_LANES) return 0;
     z_stream(&c,seed->bytes+Z3_DIGEST+(2*lane+result)*Z3_COINS,Z3_COINS);
-  else z_coins(&c,&seed->seed,result ? Z_SECOND : Z_CHALLENGE,lane);
+  } else z_coins(&c,&seed->seed,result ? Z_SECOND : Z_CHALLENGE,lane);
   memset(a,0,sizeof *a);
+  a->live = live;
   if (!z_sample(&c,a->mix,n) || !z_sample(&c,a->gate,n) ||
-      !z_sample(&c,a->binary,25) || !z_sample(&c,a->initial,25) ||
-      !z_sample(&c,a->final,12)) return 0;
+      !z_sample(&c,a->binary,25) || !z_sample(&c,a->initial,25)) return 0;
+  if (live) {
+    if (!z_sample(&c,a->block[0],Z4_WORDS) || !z_sample(&c,a->block[1],Z4_WORDS)) return 0;
+  } else if (!z_sample(&c,a->final,12)) return 0;
   if (!result) {
     if (!z_sample(&c,&a->count,1) || !z_sample(&c,&a->valid,1)) return 0;
     do {
@@ -97,8 +139,11 @@ static int circuit(ZCircuit *a, const ZDomain *d, const ZStatement *s,
     } while (!a->scale);
   }
   for (b = 0; b < 64; b++)
-    if (!z_sample(&c,a->row+64*b,24)) return 0;
-  boundaries(a,s,result);
+    if (!z_sample(&c,a->row+64*b,live ? Z4_ROUNDS : 24)) return 0;
+  if (live) {
+    live_boundaries(a,s,result);
+    z_extend(d,a->middle);
+  } else boundaries(a,s,result);
   z_extend(d,a->row);
   z_extend(d,a->first);
   z_extend(d,a->last);
@@ -175,7 +220,12 @@ static Zp residual(const ZCircuit *a, const Zp *w, Zp bit, unsigned index) {
     sum = plus(sum,a->gate[Z_A+i],link);
     initial = plus(initial,a->binary[i],zp_mul(in,zp_sub(in,1)));
     initial = plus(initial,a->initial[i],in);
-    if (i < 12) sum = plus(sum,zp_mul(last,a->final[i]),out);
+    if (a->live) {
+      if (i < Z4_WORDS) {
+        Zp weight = zp_mul(a->middle[index],a->block[0][i]);
+        sum = plus(sum,plus(weight,last,a->block[1][i]),out);
+      }
+    } else if (i < 12) sum = plus(sum,zp_mul(last,a->final[i]),out);
   }
   return plus(sum,a->first[index],initial);
 }

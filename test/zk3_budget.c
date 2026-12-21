@@ -9,7 +9,7 @@ typedef struct { uint32_t v[WORDS]; } Bound;
 
 static void require(int ok, int line) {
   if (!ok) {
-    fprintf(stderr,"PTZ3 bound failed on line %d\n",line);
+    fprintf(stderr,"PTZ bound failed on line %d\n",line);
     exit(1);
   }
 }
@@ -140,6 +140,8 @@ static void honest_ids(Bound total) {
   puts("PTZ3 honest ID bound < 2^-207 under the additional permutation condition");
 }
 
+#include "zk4_budget.h"
+
 int main(void) {
   const unsigned e = 4752, hash = 8*Z3_DIGEST;
   Bound far = inverse_power(0), near = far, sample, bad, total, edge;
@@ -179,5 +181,6 @@ int main(void) {
   puts("PTZ3 QROM soundness bound < 2^-208 for <= 2^192 total queries");
   honest_ids(total);
   privacy();
+  live_bounds();
   return 0;
 }

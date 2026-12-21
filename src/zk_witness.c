@@ -1,6 +1,6 @@
 /* Private side only. Build the bit columns with word operations, then
    compare the last round with the independent sponge in stark_hash.c. */
-#include "zk_internal.h"
+#include "zk4_internal.h"
 
 static void commitment(const RomProgram *p, const ZkOpening *secret, ZkCommitment *out) {
   StarkDigest id, hash;
@@ -66,6 +66,8 @@ ZkError z_claim(ZStatement *s, const ForwardTarget *target, const ZkOpening *sec
   memset(&state,0,sizeof state);
   result = z_target(&pair,target);
   if (result == ZK_OK && !claim) result = ZK_INPUT;
+  if (result == ZK_OK && claim->suite != Z_LEGACY && claim->suite != Z_PTZ3)
+    result = ZK_HEADER;
   if (result == ZK_OK && claim->mode != Z_PUBLIC &&
       claim->mode != Z_COMMITTED && claim->mode != Z_PREDICATE) result = ZK_HEADER;
   if (result == ZK_OK && claim->mode == Z_PREDICATE &&
@@ -124,19 +126,22 @@ static void wires(uint64_t *w) {
   zk_forget(&c,sizeof c);
 }
 
-/* Record either permutation. Only the first carries the selector. */
+/* The selector is present at round zero of the input trace only. */
+static void step(ZPoint *trace, unsigned offset, uint64_t *w, unsigned t) {
+  unsigned b, i, cols = offset ? Z_SELECT : Z_WIDTH;
+  wires(w);
+  for (b = 0; b < 64; b++)
+    for (i = 0; i < cols; i++) trace[64*b+t].v[offset+i] = (unsigned)(w[i] >> b)&1;
+  memcpy(w+Z_A,w+Z_O,25*sizeof *w);
+  w[Z_A] ^= z_round[t%24];
+  w[Z_SELECT] = 0;
+}
+
 static int rounds(ZPoint *trace, unsigned offset, uint64_t *w,
                   const uint8_t *nonce, const uint64_t *stop) {
-  unsigned b, i, t, cols = offset ? Z_SELECT : Z_WIDTH;
+  unsigned i, t;
   for (i = 0; i < 64; i++) w[Z_A+2+i/8] ^= (uint64_t)nonce[i]<<(8*(i%8));
-  for (t = 0; t < 24; t++) {
-    wires(w);
-    for (b = 0; b < 64; b++)
-      for (i = 0; i < cols; i++) trace[64*b+t].v[offset+i] = (unsigned)(w[i] >> b)&1;
-    memcpy(w+Z_A,w+Z_O,25*sizeof *w);
-    w[Z_A] ^= z_round[t];
-    w[Z_SELECT] = 0;
-  }
+  for (t = 0; t < 24; t++) step(trace,offset,w,t);
   for (i = 0; i < 12; i++) if (w[Z_O+i] != stop[i]) return 0;
   return 1;
 }
@@ -155,5 +160,36 @@ int z_witness(ZPoint *trace, const ZStatement *s, const ZkOpening *secret,
   }
   zk_forget(w,sizeof w);
   zk_forget(&address,sizeof address);
+  return ok;
+}
+
+static int live_trace(ZPoint *trace, unsigned offset, const Z4Stops *stops,
+                      unsigned row, const uint8_t *seed) {
+  uint64_t w[Z_WIDTH], diff = 0;
+  unsigned i, t;
+  int ok;
+  memcpy(w,stops->initial,sizeof stops->initial);
+  w[Z_SELECT] = UINT64_C(1)<<row;
+  for (i = 0; i < ZK4_SEED; i++) w[1+i/8] |= (uint64_t)seed[i]<<(8*(i%8));
+  for (t = 0; t < Z4_ROUNDS; t++) {
+    step(trace,offset,w,t);
+    if (t%24 == 23)
+      for (i = 0; i < Z4_WORDS; i++) diff |= w[Z_O+i]^stops->block[row][t/24][i];
+  }
+  ok = !diff;
+  zk_forget(w,sizeof w);
+  zk_forget(&diff,sizeof diff);
+  zk_forget(&row,sizeof row);
+  return ok;
+}
+
+int z4_witness(ZPoint *trace, const ZStatement *s, const Zk4Opening *input,
+               unsigned row, const Zk4OutputOpening *result) {
+  int ok = trace && s && input && s->layout.suite == Z_PTZ4 && s->live &&
+           row < LOOKUP_ROWS && s->allowed[row] &&
+           live_trace(trace,0,&s->live->input,row,input->bytes+2) &&
+           (s->layout.width == Z_WIDTH ||
+            (result && live_trace(trace,Z_WIDTH,&s->live->output,row,result->bytes+64)));
+  zk_forget(&row,sizeof row);
   return ok;
 }

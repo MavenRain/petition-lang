@@ -16,7 +16,8 @@ output are public. The verifier can try at most 32 addresses.
 The proof also contains the token. Do not use this profile for
 a secret input. See [disclosure](#disclosure-and-reuse) and the
 separate [private input profiles](ZERO-KNOWLEDGE.md), including
-the opt-in [PTZ3](POST-QUANTUM.md).
+the opt-in [PTZ3 files](POST-QUANTUM.md) and
+[PTZ4 live exchanges](LIVE.md).
 
 ## Commands
 
